@@ -136,6 +136,62 @@ test('automatic-session tunnels pick the same instance the client will select', 
   )
 })
 
+test('automatic-session discovery honors the configured remote workdir', () => {
+  const manager = makeManager({ connections: [remoteFixed] })
+  const rows = [
+    { port: 41001, pid: 101, work_dir: '/work/a' },
+    { port: 41002, pid: 202, work_dir: '/work/b/' },
+  ]
+  assert.deepEqual(
+    manager.chooseTunnelRemotePort(
+      { autoSessions: true, remoteWorkDir: '/work/a/' },
+      { instances: rows, expectedWorkDir: '/work/a' },
+    ),
+    { remotePort: 41001, record: rows[0] },
+  )
+  // The connection filter is used when older discovery payloads omit it.
+  assert.equal(
+    manager.chooseTunnelRemotePort({ autoSessions: true, remoteWorkDir: '/work/b' }, { instances: rows }).remotePort,
+    41002,
+  )
+  // A saved selection outside the new filter must not override the workdir.
+  assert.equal(
+    manager.chooseTunnelRemotePort(
+      { autoSessions: true, remoteWorkDir: '/work/a' },
+      { instances: rows, expectedWorkDir: '/work/a', selected: rows[1] },
+    ).remotePort,
+    41001,
+  )
+  // Two rows under one workdir remain ambiguous.
+  const sameWorkDir = [rows[0], { ...rows[1], work_dir: '/work/a' }]
+  assert.throws(
+    () =>
+      manager.chooseTunnelRemotePort(
+        { autoSessions: true, remoteWorkDir: '/work/a' },
+        { instances: sameWorkDir, expectedWorkDir: '/work/a' },
+      ),
+    /Select one/,
+  )
+  // No row under the filter names the workdir and the available instances.
+  assert.throws(
+    () =>
+      manager.chooseTunnelRemotePort(
+        { autoSessions: true, remoteWorkDir: '/work/c' },
+        { instances: rows, expectedWorkDir: '/work/c' },
+      ),
+    /none matches remote workdir \/work\/c/,
+  )
+  // An explicit port outside the filter is refused instead of forwarded.
+  assert.throws(
+    () =>
+      manager.chooseTunnelRemotePort(
+        { autoSessions: true, remoteWorkDir: '/work/a', instancePort: 41002 },
+        { instances: rows, expectedWorkDir: '/work/a' },
+      ),
+    /does not match/,
+  )
+})
+
 test('helper environments point Python at the Host-owned forward', () => {
   const manager = makeManager({ connections: [remoteFixed] })
   const runtime = {
