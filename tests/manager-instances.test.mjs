@@ -167,6 +167,27 @@ test('a draft connection can run read-only discovery before it is saved', { skip
   assert.equal(store.state.connections.length, before, 'draft discovery does not persist a connection')
 })
 
+test('the dashboard instances action accepts an unsaved draft', { skip: NO_PYTHON }, async () => {
+  const pluginDir = fakeInstanceHelper(scratch())
+  const { manager, store } = makeManager({ pluginDir })
+  const before = store.state.connections.length
+  const result = await manager.performAction('connection.instances', {
+    connection: {
+      name: 'draft-lab',
+      host: 'lab.example',
+      user: 'designer',
+      autoSessions: true,
+      remoteWorkDir: '/work/b',
+      extraEnv: { VB_TEST_EXPECT_NO_PORT: '1' },
+    },
+    allWorkDirs: true,
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.draft, true)
+  assert.equal(result.expectedWorkDir, '')
+  assert.equal(store.state.connections.length, before, 'dashboard discovery does not persist the draft')
+})
+
 test('selectInstance stores the port together with the discovered workdir', async () => {
   const { manager, store } = makeManager()
   const result = await manager.selectInstance('lab', 41002, { workDir: '/work/b/', restart: false })

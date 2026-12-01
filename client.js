@@ -183,6 +183,7 @@ window.__ModuleLoader__.load({
       'instances.detectedHint': 'These CIWs are running on this server without a connection in the plugin.',
       'instances.allConfigured': 'Every detected instance already has a connection.',
       'instances.startHint': 'Several instances were found. Pick the one this connection should use.',
+      'instances.hostStale': 'The Virtuoso Bridge host is still running the previous build. Restart DSH to load the updated host half, then discover again.',
       'instances.setupHint': 'Load this in the intended CIW:',
       'instances.selectedScope': 'Selected instance',
       'conn.serverConnections': 'connections',
@@ -498,6 +499,7 @@ window.__ModuleLoader__.load({
       'instances.detectedHint': '这些 CIW 正在该服务器上运行，但插件中还没有对应连接。',
       'instances.allConfigured': '所有检测到的实例都已有连接。',
       'instances.startHint': '发现了多个实例，请选择此连接应使用的实例。',
+      'instances.hostStale': 'Virtuoso Bridge 宿主仍在运行旧版本。请重启 DSH 以加载更新后的宿主端，然后重新发现。',
       'instances.setupHint': '在目标 CIW 中加载：',
       'instances.selectedScope': '已选实例',
       'conn.serverConnections': '个连接',
@@ -1451,6 +1453,20 @@ window.__ModuleLoader__.load({
         return value && value !== key ? value : key
       }
 
+      /**
+       * A browser half reloads from disk, but the Host plugin is loaded once per
+       * DSH process. After an update, the old Host answers draft discovery with
+       * "unknown connection [object Object]" and lacks the select action; name
+       * the real remedy (restart DSH) instead of showing that mismatch.
+       */
+      function hostVersionHint(message) {
+        const text = String(message || '')
+        if (/unknown connection \[object Object\]|unknown dashboard action connection\.select_instance/i.test(text)) {
+          return label('instances.hostStale')
+        }
+        return text
+      }
+
       function stateLabel(state) {
         return label(`state.${state}`)
       }
@@ -1800,7 +1816,7 @@ window.__ModuleLoader__.load({
                 onError: (failure) => {
                   setInstances({
                     ok: false,
-                    error: failure.message,
+                    error: hostVersionHint(failure.message),
                     instances: [],
                     allWorkDirs: options.allWorkDirs === true,
                     scannedAt: Date.now(),
@@ -1827,7 +1843,7 @@ window.__ModuleLoader__.load({
             {
               timeoutMs: 120_000,
               onError: (failure) => {
-                setInstances((current) => ({ ...(current ?? {}), error: failure.message }))
+                setInstances((current) => ({ ...(current ?? {}), error: hostVersionHint(failure.message) }))
                 return true
               },
             },
@@ -2301,7 +2317,7 @@ window.__ModuleLoader__.load({
 
       // Pure presentation helpers, exposed for the Node tests. DSH only reads
       // inject/apply from the plugin object, so this stays internal.
-      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath }
+      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath, hostVersionHint }
 
       function historyTypeKey(kind) {
         const text = String(kind || '')
@@ -2568,7 +2584,7 @@ window.__ModuleLoader__.load({
                 onError: (failure) => {
                   setServerScans((current) => ({
                     ...current,
-                    [group.key]: { ok: false, error: failure.message, instances: [], scannedAt: Date.now() },
+                    [group.key]: { ok: false, error: hostVersionHint(failure.message), instances: [], scannedAt: Date.now() },
                   }))
                   return true
                 },
@@ -3314,7 +3330,7 @@ window.__ModuleLoader__.load({
                     ...current,
                     [key]: {
                       ok: false,
-                      error: failure.message,
+                      error: hostVersionHint(failure.message),
                       instances: [],
                       allWorkDirs: options.allWorkDirs === true,
                       scannedAt: Date.now(),
@@ -3343,7 +3359,7 @@ window.__ModuleLoader__.load({
             {
               timeoutMs: 120_000,
               onError: (failure) => {
-                setStartErrors((current) => ({ ...current, [key]: failure.message }))
+                setStartErrors((current) => ({ ...current, [key]: hostVersionHint(failure.message) }))
                 return true
               },
             },
@@ -3368,7 +3384,7 @@ window.__ModuleLoader__.load({
             {
               onError: (failure) => {
                 if (/automatic-session discovery found/i.test(String(failure?.message || ''))) {
-                  setStartErrors((current) => ({ ...current, [connection.id]: failure.message }))
+                  setStartErrors((current) => ({ ...current, [connection.id]: hostVersionHint(failure.message) }))
                   discoverInstances(connection, { allWorkDirs: true })
                   return true
                 }
@@ -3419,7 +3435,7 @@ window.__ModuleLoader__.load({
                 onError: (failure) => {
                   setServerScans((current) => ({
                     ...current,
-                    [group.key]: { ok: false, error: failure.message, instances: [], scannedAt: Date.now() },
+                    [group.key]: { ok: false, error: hostVersionHint(failure.message), instances: [], scannedAt: Date.now() },
                   }))
                   return true
                 },
@@ -3455,7 +3471,7 @@ window.__ModuleLoader__.load({
               { connection: editing, allWorkDirs: true, timeoutSec: 25 },
               {
                 onError: (failure) => {
-                  setDraftInstances({ ok: false, error: failure.message, instances: [], scannedAt: Date.now() })
+                  setDraftInstances({ ok: false, error: hostVersionHint(failure.message), instances: [], scannedAt: Date.now() })
                   return true
                 },
               },

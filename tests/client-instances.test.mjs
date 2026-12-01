@@ -125,6 +125,13 @@ test('workdir sub-instances are matched by their own workdir', () => {
   assert.equal(owner.name, 'admin / username')
 })
 
+test('a stale Host build is named instead of showing its raw mismatch', () => {
+  const helpers = loadHelpers()
+  assert.equal(helpers.hostVersionHint('unknown connection [object Object]'), 'instances.hostStale')
+  assert.equal(helpers.hostVersionHint('unknown dashboard action connection.select_instance'), 'instances.hostStale')
+  assert.equal(helpers.hostVersionHint('SSH authentication failed'), 'SSH authentication failed')
+})
+
 test('remote workdirs are normalized like posixpath.normpath', () => {
   const { normalizeRemotePath } = loadHelpers()
   assert.equal(normalizeRemotePath('/work/a/'), '/work/a')
