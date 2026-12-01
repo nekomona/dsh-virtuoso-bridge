@@ -111,7 +111,7 @@
         <p><code>waitMs</code> 是 <code>status</code>、<code>start</code> 和 <code>ping</code> 的等待预算（默认 15000）。<code>status</code> 会等待进行中的启动稳定下来，或在预算耗尽时返回待定快照。</p>
 
         <h3>实例与子实例</h3>
-        <p>启用 <code>autoSessions</code> 后，守护进程的端口由操作系统分配，连接绑定到发现的实例，而不是固定端口。<code>instances</code> 只做只读发现。在 <code>select_instance</code> 保存端口之前，插件不会选中任何实例。没有选择或匹配到多个实例时，调用会失败并列出可用实例，而不是静默自选。</p>
+        <p>启用 <code>autoSessions</code> 后，守护进程的端口由操作系统分配，连接绑定到发现的实例，而不是固定端口。<code>instances</code> 只做只读发现；配置了 <code>remoteWorkDir</code> 时会缩小候选范围，并在打开隧道前自动选中唯一匹配的实例。没有工作目录过滤且匹配到多个实例时仍属歧义：启动会失败并列出可用实例，同时面板打开实例选择器，而不是静默自选。<code>select_instance</code> 会保存端口（以及发现的工作目录），并重启活动运行时。</p>
         <div class="code-card">
           <header><span>发现并选择</span><span>JSON</span></header>
           <pre><code>{"action": "instances", "connection": "lab-virtuoso", "timeoutSec": 20}

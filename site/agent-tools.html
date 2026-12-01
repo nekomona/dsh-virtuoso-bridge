@@ -111,7 +111,7 @@
         <p><code>waitMs</code> is a wait budget for <code>status</code>, <code>start</code> and <code>ping</code> (default 15000). <code>status</code> waits for an in-flight start to settle, or returns a pending snapshot when the budget expires.</p>
 
         <h3>Instances and sub-instances</h3>
-        <p>With <code>autoSessions</code>, the daemon takes an OS-assigned port, so a connection binds to a discovered instance instead of a fixed port. <code>instances</code> performs read-only discovery. Nothing is selected until <code>select_instance</code> stores a port. A missing selection or several matching instances fails with the available list instead of silently picking one.</p>
+        <p>With <code>autoSessions</code>, the daemon takes an OS-assigned port, so a connection binds to a discovered instance instead of a fixed port. <code>instances</code> performs read-only discovery; a configured <code>remoteWorkDir</code> narrows the candidates and selects the single matching instance automatically before the tunnel opens. Without a workdir filter, several matching instances stay ambiguous: the start fails with the available list and the dashboard opens an instance chooser instead of silently picking one. <code>select_instance</code> stores a port (and the discovered <code>workDir</code>) and restarts a live runtime.</p>
         <div class="code-card">
           <header><span>Discover and select</span><span>JSON</span></header>
           <pre><code>{"action": "instances", "connection": "lab-virtuoso", "timeoutSec": 20}

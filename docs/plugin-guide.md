@@ -148,11 +148,27 @@ Each connection card shows:
 - **Edit**;
 - **Test**;
 - **Deploy daemon setup**;
-- `⋯` for DSH auto-connect, instance discovery, and delete.
+- **Choose instance** for automatic sessions (read-only discovery scoped to the
+  configured workdir, with **Scan all workdirs**);
+- `⋯` for DSH auto-connect and delete.
+
+Cards are grouped by SSH endpoint (`user@host:port`, including a jump host when
+present). Each group header counts the connections and active runtimes and offers
+**Detect sessions** and **New connection on this server**.
 
 The connection editor keeps primary fields visible and folds advanced network
 settings, host roles, shell/Cadence environment, credentials, and workdir
-sub-instances. Editing scrolls the editor into view.
+sub-instances. Editing scrolls the editor into view. With automatic sessions the
+editor can also run read-only discovery before the row is saved: fill in the
+server, press **Discover instances**, and pick a row to copy its workdir and
+instance port into the draft.
+
+**Detect sessions** lists every daemon registered on that server and marks the
+rows already owned by a connection or workdir sub-instance (workdir first, then
+port). Rows no connection owns offer **Add as connection**, which opens the
+editor prefilled with the server, workdir and port. The editor's pre-save
+discovery works the same way, so a new server can be filled in, scanned, and
+matched to an existing CIW without typing a port.
 
 Advanced connection fields include jump host, SSH backend, SSH proxy, identity
 file, role overrides (`daemonHost`, `deployHost`, `guiHost`, `spectreHost`),
@@ -210,9 +226,20 @@ after a CIW restart.
 
 ### Automatic sessions
 
-Set `autoSessions` or use workdir sub-instances. The plugin discovers registered
-daemons and selects one by port/workdir. Each sub-instance has its own VBL
-profile/sidecar and appears as a separate runtime card.
+Set `autoSessions` or use workdir sub-instances. Discovery lists every registered
+daemon, then the plugin narrows the candidates by the connection's
+`remoteWorkDir` using the same POSIX normalization as upstream
+`VB_REMOTE_WORK_DIR`; two CIWs on one server therefore resolve to their own
+workdir without a manual selector. The filter is passed to the bridge and applied
+again before the tunnel opens, so the Host forwards to the instance the sidecar
+will select.
+
+Without a workdir filter, more than one remaining instance is ambiguous: Start
+keeps the runtime stopped and opens the instance chooser instead of guessing.
+Choosing a row stores its port and workdir on the connection and restarts an
+existing runtime. **Scan all workdirs** lists the rest of the server, and detected
+rows without a connection can be added in one click. Each sub-instance has its
+own VBL profile/sidecar and appears as a separate runtime card.
 
 ### Conflict handling
 

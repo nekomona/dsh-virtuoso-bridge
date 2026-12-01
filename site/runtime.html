@@ -158,19 +158,19 @@
 
         <h3 id="tunnel-discovery">Discovery before the forward</h3>
         <p>A small record under the data directory's <code>tunnels/</code> keeps a Host-owned forward discoverable after a crashed DSH process. The panel shows the tunnel state, its PID, and the <code>localhost:port → remote</code> pair.</p>
-        <p>Automatic-session connections run the same read-only instance discovery as the <code>instances</code> action, before the tunnel opens. The Host then forwards to the instance the sidecar will select. An ambiguous discovery &mdash; several live instances, no stored selection &mdash; fails with the available list instead of forwarding to the wrong CIW.</p>
+        <p>Automatic-session connections run the same read-only instance discovery as the <code>instances</code> action, before the tunnel opens. A configured <code>remoteWorkDir</code> narrows the candidates with upstream's POSIX normalization, and the Host forwards to the instance the sidecar will select. Without a workdir filter, an ambiguous discovery &mdash; several live instances, no stored selection &mdash; fails with the available list and opens the panel's instance chooser instead of forwarding to the wrong CIW. The chooser can also <strong>Scan all workdirs</strong> and add a connection for an unowned instance.</p>
 
         <h2 id="surfaces">Panels and endpoint</h2>
         <p>Two panels, one same-origin endpoint. Both surfaces read the same state, and neither keeps a second copy of it.</p>
 
         <h3 id="left-page">Configuration page</h3>
-        <p>The left sidebar entry opens the full-page configuration view, which starts on <strong>Server connections</strong>. Environment, runtime defaults, storage and activity stay folded until you need them. Environment setup, with its source and install log, is disclosed only when expanded or unhealthy. This page owns the long-lived controls: install and repair, the connection cards, credentials, workdir sub-instances, and the cache directory.</p>
+        <p>The left sidebar entry opens the full-page configuration view, which starts on <strong>Server connections</strong>. Connections are grouped by SSH endpoint; a group header can detect the server's running sessions and create a connection from an unowned one. Environment, runtime defaults, storage and activity stay folded until you need them. Environment setup, with its source and install log, is disclosed only when expanded or unhealthy. This page owns the long-lived controls: install and repair, the connection cards, credentials, workdir sub-instances, and the cache directory.</p>
 
         <h3 id="right-panel">Runtime panel</h3>
         <p>The right tab is fixed to <strong>dsh-virtuoso-bridge</strong>. It contains:</p>
         <ul>
           <li><strong>Environment</strong>, shown only while setup is not ready, with an <strong>Open settings</strong> prompt.</li>
-          <li><strong>Server connections</strong>, each with Start/Stop, a status and a details disclosure.</li>
+          <li><strong>Server connections</strong>, grouped by SSH endpoint. Each card has Start/Stop, a status and a details disclosure. Automatic-session cards add an inline instance chooser that opens automatically when a start finds several instances.</li>
           <li><strong>Agent activity</strong>: the current session's agent is pinned at the top and highlighted. Each agent folds its own history, running tools stay visible, and inactive agents remain listed in gray.</li>
           <li><strong>Connection pills</strong>, on the same line as <strong>Last used</strong>: one per server the agent has connected to. A server inactive for more than 10 minutes turns gray. After 30 minutes it leaves the pills only, and the agent row remains.</li>
           <li><strong>Storage</strong>: a one-line size and free-space summary. The full path, size and clear list live on the configuration page.</li>

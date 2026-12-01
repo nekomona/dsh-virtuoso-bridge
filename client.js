@@ -169,6 +169,26 @@ window.__ModuleLoader__.load({
       'instances.selected': 'Selected',
       'instances.selectHint': 'Selecting an instance stores its port as the connection instance selector; start the runtime afterwards.',
       'instances.failed': 'Instance discovery failed',
+      'instances.choose': 'Choose instance',
+      'instances.loading': 'Discovering instances over SSH…',
+      'instances.refresh': 'Refresh instances',
+      'instances.scanAll': 'Scan all workdirs',
+      'instances.scanning': 'Scanning…',
+      'instances.scopeHint': 'Showing instances under the configured workdir. Scan all workdirs to see the rest of the server.',
+      'instances.match': 'matches workdir',
+      'instances.ownedBy': 'configured as',
+      'instances.addConnection': 'Add as connection',
+      'instances.draftHint': 'Read-only SSH discovery for the server fields above. Pick an instance to fill its workdir and port.',
+      'instances.detectedTitle': 'Detected sessions not added yet',
+      'instances.detectedHint': 'These CIWs are running on this server without a connection in the plugin.',
+      'instances.allConfigured': 'Every detected instance already has a connection.',
+      'instances.startHint': 'Several instances were found. Pick the one this connection should use.',
+      'instances.setupHint': 'Load this in the intended CIW:',
+      'instances.selectedScope': 'Selected instance',
+      'conn.serverConnections': 'connections',
+      'conn.detectSessions': 'Detect sessions',
+      'conn.newOnServer': 'New connection on this server',
+      'conn.addedFromDiscovery': 'Created from a discovered instance',
       'deploy.title': 'Daemon deployment',
       'deploy.deploy': 'Deploy daemon setup',
       'deploy.replace': 'Replace setup',
@@ -464,6 +484,26 @@ window.__ModuleLoader__.load({
       'instances.selected': '已选择',
       'instances.selectHint': '选择实例后，其端口会保存为连接的实例选择器；随后启动运行时。',
       'instances.failed': '实例发现失败',
+      'instances.choose': '选择实例',
+      'instances.loading': '正在通过 SSH 发现实例…',
+      'instances.refresh': '刷新实例',
+      'instances.scanAll': '扫描全部工作目录',
+      'instances.scanning': '扫描中…',
+      'instances.scopeHint': '当前只显示配置工作目录下的实例；扫描全部工作目录可查看服务器上的其余实例。',
+      'instances.match': '匹配工作目录',
+      'instances.ownedBy': '已配置为',
+      'instances.addConnection': '添加为连接',
+      'instances.draftHint': '使用上方服务器信息执行只读 SSH 发现；选择实例会自动填入其工作目录和端口。',
+      'instances.detectedTitle': '已检测到但尚未添加的会话',
+      'instances.detectedHint': '这些 CIW 正在该服务器上运行，但插件中还没有对应连接。',
+      'instances.allConfigured': '所有检测到的实例都已有连接。',
+      'instances.startHint': '发现了多个实例，请选择此连接应使用的实例。',
+      'instances.setupHint': '在目标 CIW 中加载：',
+      'instances.selectedScope': '已选实例',
+      'conn.serverConnections': '个连接',
+      'conn.detectSessions': '检测会话',
+      'conn.newOnServer': '在此服务器上新建连接',
+      'conn.addedFromDiscovery': '由发现的实例创建',
       'deploy.title': '守护进程部署',
       'deploy.deploy': '部署守护进程设置',
       'deploy.replace': '替换设置',
@@ -833,6 +873,19 @@ window.__ModuleLoader__.load({
 .vb-conflict .vb-strong{color:var(--dsw-alias-state-error-primary)}
 .vb-agent-list{display:flex;flex-direction:column}
 .vb-storage-link{color:var(--dsw-alias-brand-primary);font-size:12px;text-decoration:none;cursor:pointer}
+.vb-server-group{display:flex;flex-direction:column;gap:8px;min-width:0}
+.vb-server-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-2);min-width:0}
+.vb-server-glyph{color:var(--dsw-alias-label-secondary);font-size:12px;flex:none;width:16px;text-align:center}
+.vb-group-body{display:flex;flex-direction:column;gap:8px;margin-left:6px;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--dsw-alias-border-l1) 70%,transparent);min-width:0}
+.vb-instance-list{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vb-instance-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);min-width:0}
+.vb-instance-row.match{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 5%,transparent)}
+.vb-instance-row.selected{box-shadow:0 0 0 1px var(--dsw-alias-brand-primary)}
+.vb-chip.ok{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}
+.vb-detected{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 4%,transparent)}
+.vb-draft-discovery{background:var(--dsw-alias-bg-layer-2)}
+.vb-settings .vb-server-head{padding:10px 12px}
+.vb-settings .vb-group-body{gap:10px}
 @media (prefers-reduced-motion:reduce){.vb-root *,.vb-root *::before,.vb-root *::after{animation:none!important;transition:none!important}}
 @media (max-width:520px){.vb-grid{grid-template-columns:1fr}.vb-settings{padding:20px 16px 40px}.vb-page-header{flex-direction:column;align-items:stretch}}
 `
@@ -1726,6 +1779,77 @@ window.__ModuleLoader__.load({
         const state = runtime?.state || 'stopped'
         const agents = runtime?.agents || []
         const [testInfo, setTestInfo] = React.useState(null)
+        const [instances, setInstances] = React.useState(null)
+        const [instanceBusy, setInstanceBusy] = React.useState(false)
+        const [instancesOpen, setInstancesOpen] = React.useState(false)
+        const autoDiscoveryKey = React.useRef('')
+        const discoverInstances = async (options = {}) => {
+          if (!connection.autoSessions) return
+          setInstancesOpen(true)
+          setInstanceBusy(true)
+          try {
+            const result = await invoke(
+              'connection.instances',
+              {
+                connection: connection.id,
+                subInstance: subInstanceId,
+                allWorkDirs: options.allWorkDirs === true,
+                timeoutSec: 25,
+              },
+              {
+                onError: (failure) => {
+                  setInstances({
+                    ok: false,
+                    error: failure.message,
+                    instances: [],
+                    allWorkDirs: options.allWorkDirs === true,
+                    scannedAt: Date.now(),
+                  })
+                  return true
+                },
+              },
+            )
+            if (result) setInstances({ ...result, scannedAt: Date.now() })
+          } finally {
+            setInstanceBusy(false)
+          }
+        }
+        const chooseInstance = async (row) => {
+          const result = await invoke(
+            'connection.select_instance',
+            {
+              connection: connection.id,
+              subInstance: subInstanceId,
+              port: row.port,
+              workDir: row.work_dir,
+              waitMs: 250,
+            },
+            {
+              timeoutMs: 120_000,
+              onError: (failure) => {
+                setInstances((current) => ({ ...(current ?? {}), error: failure.message }))
+                return true
+              },
+            },
+          )
+          if (result) setInstances((current) => ({ ...(current ?? {}), selected: row }))
+        }
+        React.useEffect(() => {
+          if (!connection.autoSessions) return
+          if (runtime?.state !== 'error') {
+            // A recovered runtime must open the chooser again if it fails the
+            // same way later.
+            if (['running', 'waiting', 'stopped'].includes(runtime?.state)) autoDiscoveryKey.current = ''
+            return
+          }
+          const message = String(runtime.error || '')
+          // Ambiguous automatic-session discovery is the one start failure the
+          // user can resolve here; open the chooser with every instance visible.
+          if (!/automatic-session discovery found/i.test(message)) return
+          if (autoDiscoveryKey.current === message) return
+          autoDiscoveryKey.current = message
+          discoverInstances({ allWorkDirs: true })
+        }, [runtime?.state, runtime?.error, connection.id])
         const pending = runtime?.pendingHostKey ?? testInfo?.pendingHostKey
         const daemon = runtime?.daemon ?? connection.daemon
         const daemonReady = daemon?.state === 'ready' || runtime?.health?.daemonResponsive === true
@@ -1760,6 +1884,50 @@ window.__ModuleLoader__.load({
             { className: 'vb-mono vb-muted vb-ellipsis' },
             `${connection.user ? `${connection.user}@` : ''}${connection.host}:${connection.autoSessions ? 'auto' : connection.port}${(runtime?.remoteWorkDir || connection.remoteWorkDir) ? ` · ${runtime?.remoteWorkDir || connection.remoteWorkDir}` : ''}`,
           ),
+          connection.autoSessions
+            ? h(
+                'div',
+                { className: 'vb-actions' },
+                h(
+                  Button,
+                  {
+                    disabled: Boolean(busy) || instanceBusy,
+                    onClick: () => discoverInstances({ allWorkDirs: instances?.allWorkDirs === true }),
+                  },
+                  instancesOpen ? label('instances.refresh') : label('instances.choose'),
+                ),
+                instancesOpen && instances?.allWorkDirs !== true
+                  ? h(
+                      Button,
+                      { disabled: Boolean(busy) || instanceBusy, onClick: () => discoverInstances({ allWorkDirs: true }) },
+                      label('instances.scanAll'),
+                    )
+                  : null,
+                runtime?.instance
+                  ? h('span', { className: 'vb-chip' }, `${label('instances.selectedScope')}: :${runtime.instance.port}`)
+                  : null,
+              )
+            : null,
+          instancesOpen
+            ? h(
+                'div',
+                { className: 'vb-field' },
+                instances?.error
+                  ? h('div', { className: 'vb-error' }, `${label('instances.failed')}: ${instances.error}`)
+                  : h(InstanceList, {
+                      rows: instances?.instances,
+                      loading: instanceBusy && !instances,
+                      scopeWorkDir: instances?.expectedWorkDir || runtime?.remoteWorkDir || connection.remoteWorkDir,
+                      currentPort: connection.instancePort,
+                      busy: Boolean(busy) || instanceBusy,
+                      onUse: chooseInstance,
+                    }),
+                instances?.setupPath
+                  ? h('div', { className: 'vb-muted' }, `${label('instances.setupHint')} `, h('code', { className: 'vb-code' }, instances.setupPath))
+                  : null,
+                h('div', { className: 'vb-muted' }, label('instances.selectHint')),
+              )
+            : null,
           runtime?.tunnel
             ? h(
                 'div',
@@ -1915,6 +2083,225 @@ window.__ModuleLoader__.load({
         const text = String(value || '').replace(/[\\/]+$/, '')
         return text.split(/[\\/]/).filter(Boolean).at(-1) || ''
       }
+
+      /** Leaf of a remote POSIX workdir (used for names, not for matching). */
+      function workDirLeaf(value) {
+        return pathLeaf(String(value || '').replace(/\\/g, '/'))
+      }
+
+      /** Normalize a remote POSIX path like posixpath.normpath. */
+      function normalizeRemotePath(value) {
+        const text = String(value || '').trim()
+        if (!text) return ''
+        const absolute = text.startsWith('/')
+        const doubleSlash = text.startsWith('//') && !text.startsWith('///')
+        const parts = []
+        for (const part of text.split('/')) {
+          if (!part || part === '.') continue
+          if (part === '..') {
+            if (parts.length && parts[parts.length - 1] !== '..') parts.pop()
+            else if (!absolute) parts.push(part)
+            continue
+          }
+          parts.push(part)
+        }
+        const joined = parts.join('/')
+        if (doubleSlash) return joined ? `//${joined}` : '//'
+        if (absolute) return joined ? `/${joined}` : '/'
+        return joined || '.'
+      }
+
+      function sameRemotePath(actual, expected) {
+        const wanted = String(expected || '').trim()
+        return Boolean(wanted) && normalizeRemotePath(actual) === normalizeRemotePath(wanted)
+      }
+
+      /** Connections that reach the same SSH endpoint belong to one server group. */
+      function serverKey(connection) {
+        return [
+          connection?.kind === 'local' ? 'local' : 'remote',
+          connection?.user || '',
+          connection?.host || '',
+          Number(connection?.sshPort) || 22,
+          connection?.jumpHost || '',
+          connection?.jumpUser || '',
+        ].join('|')
+      }
+
+      function serverLabel(connection) {
+        const user = connection?.user ? `${connection.user}@` : ''
+        const host = connection?.host || 'local'
+        const port = Number(connection?.sshPort) || 22
+        const jump = connection?.jumpHost
+          ? ` via ${connection.jumpUser ? `${connection.jumpUser}@` : ''}${connection.jumpHost}`
+          : ''
+        return `${user}${host}${port !== 22 ? `:${port}` : ''}${jump}`
+      }
+
+      function groupConnections(connections) {
+        const groups = []
+        const byKey = new Map()
+        for (const connection of connections || []) {
+          const key = serverKey(connection)
+          let group = byKey.get(key)
+          if (!group) {
+            group = { key, server: connection, label: serverLabel(connection), connections: [] }
+            byKey.set(key, group)
+            groups.push(group)
+          }
+          group.connections.push(connection)
+        }
+        return groups
+      }
+
+      /**
+       * Base connection plus every workdir sub-instance, in the shape used to
+       * match a discovered instance to the configuration it already belongs to.
+       */
+      function connectionTargets(connection) {
+        const targets = [
+          {
+            connection,
+            subInstanceId: undefined,
+            name: connection.name,
+            workDir: connection.remoteWorkDir || '',
+            port: Number(connection.instancePort) || 0,
+          },
+        ]
+        for (const sub of connection.subInstances ?? []) {
+          targets.push({
+            connection,
+            subInstanceId: sub.id,
+            name: `${connection.name} / ${sub.name || workDirLeaf(sub.workDir) || 'workdir'}`,
+            workDir: sub.workDir || '',
+            port: Number(sub.instancePort) || 0,
+          })
+        }
+        return targets
+      }
+
+      /** The configured target a discovered row belongs to, by workdir first. */
+      function instanceOwner(connections, row) {
+        const port = Number(row?.port) || 0
+        const workDir = String(row?.work_dir || '')
+        const targets = (connections || []).flatMap(connectionTargets)
+        const byWorkDir = targets.find((target) => target.workDir && sameRemotePath(target.workDir, workDir))
+        if (byWorkDir) return byWorkDir
+        return targets.find((target) => target.port && target.port === port)
+      }
+
+      function uniqueConnectionName(base, connections) {
+        const stem = String(base || '').trim() || 'connection'
+        const names = new Set((connections || []).map((item) => String(item.name || '').toLowerCase()))
+        if (!names.has(stem.toLowerCase())) return stem
+        for (let index = 2; index < 100; index += 1) {
+          const candidate = `${stem}-${index}`
+          if (!names.has(candidate.toLowerCase())) return candidate
+        }
+        return `${stem}-${Date.now().toString(36)}`
+      }
+
+      function newConnectionDraft(overrides = {}) {
+        return {
+          name: '',
+          host: '',
+          user: '',
+          port: '',
+          autoSessions: false,
+          instancePort: '',
+          sshPort: 22,
+          localPort: '',
+          jumpHost: '',
+          jumpUser: '',
+          sshMaxSessions: '',
+          sshProxy: '',
+          daemonHost: '',
+          deployHost: '',
+          guiHost: '',
+          spectreHost: '',
+          remoteWorkDir: '',
+          daemonSetup: '',
+          remoteScratchRoot: '',
+          clientId: '',
+          subInstances: [],
+          sshBackend: 'openssh',
+          envShell: 'auto',
+          cadenceEnvScript: '',
+          identityFile: '',
+          notes: '',
+          enabled: true,
+          kind: 'remote',
+          ...overrides,
+        }
+      }
+
+      function draftFromServer(group, connections) {
+        const base = group.connections.find((item) => item.autoSessions) ?? group.connections[0] ?? {}
+        return newConnectionDraft({
+          name: uniqueConnectionName(base.host || 'connection', connections),
+          host: base.host || '',
+          user: base.user || '',
+          sshPort: base.sshPort ?? 22,
+          autoSessions: true,
+          jumpHost: base.jumpHost || '',
+          jumpUser: base.jumpUser || '',
+          sshProxy: base.sshProxy || '',
+          sshMaxSessions: base.sshMaxSessions ?? '',
+          sshBackend: base.sshBackend || 'openssh',
+          envShell: base.envShell || 'auto',
+          cadenceEnvScript: base.cadenceEnvScript || '',
+          identityFile: base.identityFile || '',
+          remoteScratchRoot: base.remoteScratchRoot || '',
+          daemonHost: base.daemonHost || '',
+          deployHost: base.deployHost || '',
+          guiHost: base.guiHost || '',
+          spectreHost: base.spectreHost || '',
+          clientId: base.clientId || '',
+          notes: base.notes || '',
+          kind: base.kind === 'local' ? 'local' : 'remote',
+        })
+      }
+
+      function draftFromInstance(group, row, scan, connections) {
+        const draft = draftFromServer(group, connections)
+        const leaf = workDirLeaf(row?.work_dir)
+        return {
+          ...draft,
+          name: uniqueConnectionName(leaf || draft.host || 'connection', connections),
+          remoteWorkDir: String(row?.work_dir || ''),
+          instancePort: String(row?.port || ''),
+          daemonSetup: scan?.setupPath || draft.daemonSetup || '',
+          notes: label('conn.addedFromDiscovery'),
+        }
+      }
+
+      // A request made from the right-sidebar panel; the settings page consumes
+      // it (even when it mounts after the click) and opens the editor prefilled.
+      const newConnectionRequests = { draft: null, listeners: new Set() }
+      function requestNewConnection(draft) {
+        newConnectionRequests.draft = draft
+        for (const listener of [...newConnectionRequests.listeners]) {
+          try {
+            listener(draft)
+          } catch {
+            // One listener must not break the request.
+          }
+        }
+        try {
+          ctx.layout.selectPanel(PANEL_ID)
+        } catch {
+          // The panel may not be mounted in a headless harness.
+        }
+      }
+      function takeNewConnectionRequest() {
+        const draft = newConnectionRequests.draft
+        newConnectionRequests.draft = null
+        return draft
+      }
+
+      // Pure presentation helpers, exposed for the Node tests. DSH only reads
+      // inject/apply from the plugin object, so this stays internal.
+      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath }
 
       function historyTypeKey(kind) {
         const text = String(kind || '')
@@ -2119,6 +2506,8 @@ window.__ModuleLoader__.load({
         const { busy, error: actionError, invoke } = useAction(reload, props?.sessionId)
         const useSessions = props?.useSessions
         const sessionSnapshot = useSessions ? useSessions((list) => list) : undefined
+        const [serverScans, setServerScans] = React.useState({})
+        const [serverScanBusy, setServerScanBusy] = React.useState('')
         if (!state) {
           return h(
             'div',
@@ -2165,6 +2554,29 @@ window.__ModuleLoader__.load({
             ctx.get?.('uiWorkspace')?.openSession?.(sessionId)
           } catch (failure) {
             console.error('virtuoso-bridge: could not open the session', failure)
+          }
+        }
+        const scanServer = async (group) => {
+          const representative = group.connections.find((item) => item.autoSessions) ?? group.connections[0]
+          if (!representative) return
+          setServerScanBusy(group.key)
+          try {
+            const result = await invoke(
+              'connection.instances',
+              { connection: representative.id, allWorkDirs: true, timeoutSec: 25 },
+              {
+                onError: (failure) => {
+                  setServerScans((current) => ({
+                    ...current,
+                    [group.key]: { ok: false, error: failure.message, instances: [], scannedAt: Date.now() },
+                  }))
+                  return true
+                },
+              },
+            )
+            if (result) setServerScans((current) => ({ ...current, [group.key]: { ...result, scannedAt: Date.now() } }))
+          } finally {
+            setServerScanBusy('')
           }
         }
         const sessionName = (sessionId) => {
@@ -2254,7 +2666,22 @@ window.__ModuleLoader__.load({
             Section,
             { title: label('section.connections'), count: connections.length, defaultOpen: true },
             connections.length
-              ? connections.flatMap((connection) => {
+              ? groupConnections(connections).map((group) =>
+                  h(
+                    'div',
+                    { className: 'vb-server-group', key: group.key },
+                    h(ServerGroupHeader, {
+                      group,
+                      busy,
+                      scanning: serverScanBusy === group.key,
+                      runtimes,
+                      onScan: () => scanServer(group),
+                      onNew: () => requestNewConnection(draftFromServer(group, connections)),
+                    }),
+                    h(
+                      'div',
+                      { className: 'vb-group-body' },
+                      group.connections.flatMap((connection) => {
                   const subs = connection.subInstances ?? []
                   if (!subs.length) {
                     return [
@@ -2286,7 +2713,20 @@ window.__ModuleLoader__.load({
                       invoke,
                     })
                   })
-                })
+                }),
+                serverScans[group.key]
+                  ? h(DetectedInstances, {
+                      group,
+                      scan: serverScans[group.key],
+                      busy,
+                      scanning: serverScanBusy === group.key,
+                      onScan: () => scanServer(group),
+                      onAdd: (row) => requestNewConnection(draftFromInstance(group, row, serverScans[group.key], connections)),
+                    })
+                  : null,
+              ),
+            ),
+          )
               : h('div', { className: 'vb-card flat vb-muted' }, label('conn.empty')),
           ),
           h(
@@ -2350,6 +2790,123 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function InstanceList(props) {
+        const rows = props.rows || []
+        if (props.loading) return h('div', { className: 'vb-muted' }, label('instances.loading'))
+        if (!rows.length) return h('div', { className: 'vb-muted' }, props.emptyLabel || label('instances.empty'))
+        return h(
+          'div',
+          { className: 'vb-instance-list' },
+          rows.map((row) => {
+            const match = props.scopeWorkDir ? sameRemotePath(row.work_dir, props.scopeWorkDir) : false
+            const owner = props.ownerOf ? props.ownerOf(row) : null
+            const selected = Number(props.currentPort) > 0 && Number(props.currentPort) === Number(row.port)
+            const key = `${row.port}:${row.instance || row.work_dir || row.pid}`
+            return h(
+              'div',
+              { className: `vb-instance-row${match ? ' match' : ''}${selected ? ' selected' : ''}`, key },
+              h(
+                'div',
+                { className: 'vb-row vb-grow vb-wrap' },
+                h('span', { className: 'vb-mono vb-strong' }, `:${row.port}`),
+                row.pid !== undefined ? h('span', { className: 'vb-mono vb-muted' }, `pid ${row.pid}`) : null,
+                row.work_dir ? h('span', { className: 'vb-mono vb-muted vb-ellipsis', title: row.work_dir }, row.work_dir) : null,
+                match ? h('span', { className: 'vb-chip ok' }, label('instances.match')) : null,
+                owner ? h('span', { className: 'vb-chip' }, `${label('instances.ownedBy')} ${owner.name}`) : null,
+                selected ? h('span', { className: 'vb-chip' }, label('instances.selected')) : null,
+              ),
+              h(
+                'div',
+                { className: 'vb-actions' },
+                props.onUse
+                  ? h(
+                      Button,
+                      {
+                        disabled: Boolean(props.busy) || (selected && (!props.scopeWorkDir || match)),
+                        onClick: () => props.onUse(row),
+                      },
+                      props.useLabel || label('instances.use'),
+                    )
+                  : null,
+                props.onAdd && !owner
+                  ? h(Button, { tone: 'primary', disabled: Boolean(props.busy), onClick: () => props.onAdd(row) }, label('instances.addConnection'))
+                  : null,
+              ),
+            )
+          }),
+        )
+      }
+
+      function ServerGroupHeader(props) {
+        const { group, busy, scanning, onScan, onNew, runtimes } = props
+        const active = new Set(['running', 'waiting', 'starting', 'connecting'])
+        const running = (runtimes || []).filter(
+          (runtime) => active.has(runtime.state) && group.connections.some((connection) => connection.id === runtime.connectionId),
+        ).length
+        const auto = group.connections.some((connection) => connection.autoSessions || (connection.subInstances ?? []).length)
+        return h(
+          'div',
+          { className: 'vb-server-head' },
+          h(
+            'div',
+            { className: 'vb-row vb-grow vb-wrap' },
+            h('span', { className: 'vb-server-glyph', 'aria-hidden': true }, '⌁'),
+            h('span', { className: 'vb-strong vb-mono vb-ellipsis', title: group.label }, group.label),
+            h('span', { className: 'vb-chip' }, `${group.connections.length} ${label('conn.serverConnections')}`),
+            running ? h('span', { className: 'vb-chip ok' }, `${running} ${label('state.running')}`) : null,
+            auto ? h('span', { className: 'vb-chip' }, label('conn.autoBadge')) : null,
+          ),
+          h(
+            'div',
+            { className: 'vb-actions' },
+            auto
+              ? h(Button, { disabled: Boolean(busy) || Boolean(scanning), onClick: onScan }, scanning ? label('instances.scanning') : label('conn.detectSessions'))
+              : null,
+            h(Button, { disabled: Boolean(busy), onClick: onNew, title: label('conn.newOnServer') }, label('conn.new')),
+          ),
+        )
+      }
+
+      function DetectedInstances(props) {
+        const { group, scan, busy, scanning, onScan, onAdd } = props
+        if (!scan) return null
+        const ownerOf = (row) => instanceOwner(group.connections, row)
+        const rows = scan.instances || []
+        const unclaimed = rows.filter((row) => !ownerOf(row))
+        return h(
+          'div',
+          { className: 'vb-card flat vb-detected' },
+          h(
+            'div',
+            { className: 'vb-row vb-between vb-wrap' },
+            h(
+              'div',
+              { className: 'vb-grow' },
+              h('div', { className: 'vb-strong' }, label('instances.detectedTitle')),
+              h(
+                'div',
+                { className: 'vb-muted' },
+                scan.error ? `${label('instances.failed')}: ${scan.error}` : label('instances.detectedHint'),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'vb-actions' },
+              h(Button, { disabled: Boolean(busy) || Boolean(scanning), onClick: onScan }, scanning ? label('instances.scanning') : label('instances.refresh')),
+            ),
+          ),
+          scan.error
+            ? null
+            : rows.length
+              ? h(InstanceList, { rows, ownerOf, busy, onAdd })
+              : h('div', { className: 'vb-muted' }, label('instances.empty')),
+          !scan.error && rows.length && !unclaimed.length ? h('div', { className: 'vb-muted' }, label('instances.allConfigured')) : null,
+          scan.setupPath
+            ? h('div', { className: 'vb-muted' }, `${label('instances.setupHint')} `, h('code', { className: 'vb-code' }, scan.setupPath))
+            : null,
+        )
+      }
+
       function ConnectionEditor(props) {
         const { draft, setDraft, onSave, onCancel, busy, hasSecret } = props
         const update = (key) => (event) => setDraft({ ...draft, [key]: event.target.value })
@@ -2403,6 +2960,52 @@ window.__ModuleLoader__.load({
               ? h(TextField, { label: label('conn.daemonSetup'), value: draft.daemonSetup || '', onChange: update('daemonSetup'), hint: label('conn.daemonSetupHint'), placeholder: '/opt/virtuoso-bridge/v1/virtuoso_setup.il' })
               : null,
           ),
+          autoSessions
+            ? h(
+                'div',
+                { className: 'vb-card flat vb-draft-discovery' },
+                h(
+                  'div',
+                  { className: 'vb-row vb-between vb-wrap' },
+                  h(
+                    'div',
+                    { className: 'vb-grow' },
+                    h('div', { className: 'vb-strong' }, label('instances.title')),
+                    h('div', { className: 'vb-muted' }, label('instances.draftHint')),
+                  ),
+                  h(
+                    Button,
+                    {
+                      disabled: Boolean(busy) || Boolean(props.draftInstanceBusy) || !draft.host,
+                      onClick: () => props.onDiscoverInstances?.(),
+                    },
+                    props.draftInstanceBusy ? label('instances.loading') : label('instances.discover'),
+                  ),
+                ),
+                props.draftInstances?.error
+                  ? h('div', { className: 'vb-error' }, `${label('instances.failed')}: ${props.draftInstances.error}`)
+                  : null,
+                props.draftInstances
+                  ? h(InstanceList, {
+                      rows: props.draftInstances.instances,
+                      scopeWorkDir: draft.remoteWorkDir,
+                      currentPort: Number(draft.instancePort) || 0,
+                      busy: Boolean(busy) || Boolean(props.draftInstanceBusy),
+                      ownerOf: props.draftOwnerOf,
+                      onUse: (row) => props.onUseDraftInstance?.(row),
+                      emptyLabel: label('instances.empty'),
+                    })
+                  : null,
+                props.draftInstances?.setupPath
+                  ? h(
+                      'div',
+                      { className: 'vb-muted' },
+                      `${label('instances.setupHint')} `,
+                      h('code', { className: 'vb-code' }, props.draftInstances.setupPath),
+                    )
+                  : null,
+              )
+            : null,
           h(
             'details',
             { className: 'vb-advanced' },
@@ -2528,6 +3131,12 @@ window.__ModuleLoader__.load({
         const [detectMessage, setDetectMessage] = React.useState('')
         const [instanceResults, setInstanceResults] = React.useState({})
         const [instanceBusy, setInstanceBusy] = React.useState('')
+        const [draftInstances, setDraftInstances] = React.useState(null)
+        const [draftInstanceBusy, setDraftInstanceBusy] = React.useState(false)
+        const [serverScans, setServerScans] = React.useState({})
+        const [serverScanBusy, setServerScanBusy] = React.useState('')
+        const [startErrors, setStartErrors] = React.useState({})
+        const ambiguousSeen = React.useRef(new Set())
         const [deployResults, setDeployResults] = React.useState({})
         const [deployBusy, setDeployBusy] = React.useState('')
         const [testResults, setTestResults] = React.useState({})
@@ -2548,6 +3157,28 @@ window.__ModuleLoader__.load({
             installSshExtra: state.settings.installSshExtra !== false,
             defaultRemoteScratchRoot: state.settings.defaultRemoteScratchRoot || '',
           })
+        }, [state, draft])
+        React.useEffect(() => {
+          // The right-sidebar panel can ask for a prefilled editor even when
+          // this page mounts after the click (its pending draft lives here).
+          const apply = (next) => {
+            if (!next) return
+            setEditing(next)
+            setToken('')
+            setClearToken(false)
+            setDetectMessage('')
+            setDraftInstances(null)
+            focusEditor()
+          }
+          if (newConnectionRequests.draft) apply(takeNewConnectionRequest())
+          newConnectionRequests.listeners.add(apply)
+          return () => newConnectionRequests.listeners.delete(apply)
+        }, [])
+        React.useEffect(() => {
+          // A start whose wait budget expired returns "pending"; the discovery
+          // failure arrives later over the state stream. Open the chooser then.
+          if (!state || !draft) return
+          watchAmbiguousStartErrors()
         }, [state, draft])
         if (!state || !draft) {
           return h(
@@ -2612,46 +3243,27 @@ window.__ModuleLoader__.load({
           }
           return result
         }
-        const focusEditor = () => {
+        // A function declaration (not a const) because the mount effect above
+        // runs even on a render that returned before the draft was loaded.
+        function focusEditor() {
           if (typeof window === 'undefined') return
+          const scroll = () => {
+            const editor = document.getElementById('vb-connection-editor')
+            if (!editor) return false
+            editor.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+            return true
+          }
+          // The editor can mount one render after a pending draft request.
           window.requestAnimationFrame(() => {
-            document.getElementById('vb-connection-editor')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+            if (!scroll()) window.setTimeout(scroll, 150)
           })
         }
         const beginNew = () => {
-          setEditing({
-            name: '',
-            host: '',
-            user: '',
-            port: '',
-            autoSessions: false,
-            instancePort: '',
-            sshPort: 22,
-            localPort: '',
-            jumpHost: '',
-            jumpUser: '',
-            sshMaxSessions: '',
-            sshProxy: '',
-            daemonHost: '',
-            deployHost: '',
-            guiHost: '',
-            spectreHost: '',
-            remoteWorkDir: '',
-            daemonSetup: '',
-            remoteScratchRoot: '',
-            clientId: '',
-            subInstances: [],
-            sshBackend: 'openssh',
-            envShell: 'auto',
-            cadenceEnvScript: '',
-            identityFile: '',
-            notes: '',
-            enabled: true,
-            kind: 'remote',
-          })
+          setEditing(newConnectionDraft())
           setToken('')
           setClearToken(false)
           setDetectMessage('')
+          setDraftInstances(null)
           focusEditor()
         }
         const beginEdit = (connection) => {
@@ -2659,6 +3271,7 @@ window.__ModuleLoader__.load({
           setToken('')
           setClearToken(false)
           setDetectMessage('')
+          setDraftInstances(null)
           focusEditor()
         }
         const saveConnection = async () => {
@@ -2669,6 +3282,7 @@ window.__ModuleLoader__.load({
             setEditing(null)
             setToken('')
             setClearToken(false)
+            setDraftInstances(null)
           }
         }
         const removeConnection = async (connection) => {
@@ -2680,28 +3294,191 @@ window.__ModuleLoader__.load({
           const result = await invoke('setup.diagnose', {})
           if (result?.diagnosis) setDiagnosis(result.diagnosis)
         }
-        const discoverInstances = async (connection) => {
-          setInstanceBusy(connection.id)
+        const instanceKeyFor = (connection, subInstanceId) =>
+          subInstanceId ? `${connection.id}:${subInstanceId}` : connection.id
+        const discoverInstances = async (connection, options = {}) => {
+          const key = instanceKeyFor(connection, options.subInstanceId)
+          setInstanceBusy(key)
           try {
-            const result = await invoke('connection.instances', { connection: connection.id })
-            if (result) {
-              setInstanceResults((current) => ({ ...current, [connection.id]: result }))
-            }
+            const result = await invoke(
+              'connection.instances',
+              {
+                connection: connection.id,
+                subInstance: options.subInstanceId,
+                allWorkDirs: options.allWorkDirs === true,
+                timeoutSec: 25,
+              },
+              {
+                onError: (failure) => {
+                  setInstanceResults((current) => ({
+                    ...current,
+                    [key]: {
+                      ok: false,
+                      error: failure.message,
+                      instances: [],
+                      allWorkDirs: options.allWorkDirs === true,
+                      scannedAt: Date.now(),
+                    },
+                  }))
+                  return true
+                },
+              },
+            )
+            if (result) setInstanceResults((current) => ({ ...current, [key]: { ...result, scannedAt: Date.now() } }))
           } finally {
             setInstanceBusy('')
           }
         }
-        const useInstance = async (connection, row) => {
-          const saved = await invoke('connection.save', {
-            connection: { ...connection, instancePort: row.port },
-            restart: true,
-          })
-          if (saved) {
+        const useInstance = async (connection, row, options = {}) => {
+          const key = instanceKeyFor(connection, options.subInstanceId)
+          const result = await invoke(
+            'connection.select_instance',
+            {
+              connection: connection.id,
+              subInstance: options.subInstanceId,
+              port: row.port,
+              workDir: row.work_dir,
+              waitMs: 250,
+            },
+            {
+              timeoutMs: 120_000,
+              onError: (failure) => {
+                setStartErrors((current) => ({ ...current, [key]: failure.message }))
+                return true
+              },
+            },
+          )
+          if (result) {
             setInstanceResults((current) => ({
               ...current,
-              [connection.id]: { ...(current[connection.id] ?? {}), selected: row },
+              [key]: { ...(current[key] ?? {}), selected: row, instances: current[key]?.instances ?? [row] },
             }))
+            setStartErrors((current) => {
+              const next = { ...current }
+              delete next[key]
+              return next
+            })
+            clearAmbiguousSeen(connection.id)
           }
+        }
+        const startConnection = async (connection) => {
+          const result = await invoke(
+            'runtime.start',
+            { connection: connection.id, waitMs: 15000 },
+            {
+              onError: (failure) => {
+                if (/automatic-session discovery found/i.test(String(failure?.message || ''))) {
+                  setStartErrors((current) => ({ ...current, [connection.id]: failure.message }))
+                  discoverInstances(connection, { allWorkDirs: true })
+                  return true
+                }
+                return false
+              },
+            },
+          )
+          if (result) {
+            setStartErrors((current) => {
+              const next = { ...current }
+              delete next[connection.id]
+              return next
+            })
+            clearAmbiguousSeen(connection.id)
+          }
+        }
+        function clearAmbiguousSeen(connectionId) {
+          for (const key of [...ambiguousSeen.current]) {
+            if (String(key).startsWith(`${connectionId}|`)) ambiguousSeen.current.delete(key)
+          }
+        }
+        // Hoisted so the state-stream effect above can call it. That effect only
+        // runs after a render with state and draft loaded, so the const handlers
+        // referenced here are initialized.
+        function watchAmbiguousStartErrors() {
+          for (const runtime of state.runtimes || []) {
+            if (runtime.state !== 'error' || runtime.subInstanceId) continue
+            const message = String(runtime.error || '')
+            if (!/automatic-session discovery found/i.test(message)) continue
+            const key = `${runtime.connectionId}|${message}`
+            if (ambiguousSeen.current.has(key)) continue
+            ambiguousSeen.current.add(key)
+            const connection = connections.find((item) => item.id === runtime.connectionId)
+            if (!connection?.autoSessions) continue
+            setStartErrors((current) => ({ ...current, [connection.id]: message }))
+            discoverInstances(connection, { allWorkDirs: true })
+          }
+        }
+        const scanServer = async (group) => {
+          const representative = group.connections.find((item) => item.autoSessions) ?? group.connections[0]
+          if (!representative) return
+          setServerScanBusy(group.key)
+          try {
+            const result = await invoke(
+              'connection.instances',
+              { connection: representative.id, allWorkDirs: true, timeoutSec: 25 },
+              {
+                onError: (failure) => {
+                  setServerScans((current) => ({
+                    ...current,
+                    [group.key]: { ok: false, error: failure.message, instances: [], scannedAt: Date.now() },
+                  }))
+                  return true
+                },
+              },
+            )
+            if (result) setServerScans((current) => ({ ...current, [group.key]: { ...result, scannedAt: Date.now() } }))
+          } finally {
+            setServerScanBusy('')
+          }
+        }
+        const beginNewOnServer = (group) => {
+          setEditing(draftFromServer(group, connections))
+          setToken('')
+          setClearToken(false)
+          setDetectMessage('')
+          setDraftInstances(null)
+          focusEditor()
+        }
+        const beginNewFromInstance = (group, row, scan) => {
+          setEditing(draftFromInstance(group, row, scan, connections))
+          setToken('')
+          setClearToken(false)
+          setDetectMessage('')
+          setDraftInstances(null)
+          focusEditor()
+        }
+        const discoverDraftInstances = async () => {
+          if (!editing) return
+          setDraftInstanceBusy(true)
+          try {
+            const result = await invoke(
+              'connection.instances',
+              { connection: editing, allWorkDirs: true, timeoutSec: 25 },
+              {
+                onError: (failure) => {
+                  setDraftInstances({ ok: false, error: failure.message, instances: [], scannedAt: Date.now() })
+                  return true
+                },
+              },
+            )
+            if (result) setDraftInstances({ ...result, scannedAt: Date.now() })
+          } finally {
+            setDraftInstanceBusy(false)
+          }
+        }
+        const useDraftInstance = (row) => {
+          setEditing((current) => {
+            if (!current) return current
+            const leaf = workDirLeaf(row?.work_dir)
+            return {
+              ...current,
+              autoSessions: true,
+              remoteWorkDir: String(row?.work_dir || current.remoteWorkDir || ''),
+              instancePort: String(row?.port || ''),
+              name: current.name || leaf || current.host || '',
+              daemonSetup: current.daemonSetup || draftInstances?.setupPath || '',
+            }
+          })
+          setDraftInstances((current) => (current ? { ...current, selected: row } : current))
         }
         const testConnection = async (connection) => {
           const result = await invoke('connection.test', { connection: connection.id })
@@ -2966,10 +3743,25 @@ window.__ModuleLoader__.load({
               actions: h(Button, { onClick: beginNew, disabled: Boolean(busy) }, label('conn.add')),
             },
             connections.length
-              ? connections.map((connection) =>
+              ? groupConnections(connections).map((group) =>
                   h(
                     'div',
-                    { className: 'vb-card', key: connection.id },
+                    { className: 'vb-server-group', key: group.key },
+                    h(ServerGroupHeader, {
+                      group,
+                      busy,
+                      scanning: serverScanBusy === group.key,
+                      runtimes: state.runtimes || [],
+                      onScan: () => scanServer(group),
+                      onNew: () => beginNewOnServer(group),
+                    }),
+                    h(
+                      'div',
+                      { className: 'vb-group-body' },
+                      group.connections.map((connection) =>
+                        h(
+                          'div',
+                          { className: 'vb-card', key: connection.id },
                     h(
                       'div',
                       { className: 'vb-row vb-between vb-wrap' },
@@ -2990,7 +3782,7 @@ window.__ModuleLoader__.load({
                           const connectionState = connectionRuntime?.state || 'stopped'
                           return ['running', 'waiting', 'starting', 'connecting'].includes(connectionState)
                             ? h(Button, { tone: 'primary', disabled: Boolean(busy), onClick: () => invoke('runtime.stop', { connection: connection.id, runtime: connectionRuntime?.id }) }, label('stop'))
-                            : h(Button, { tone: 'primary', disabled: Boolean(busy), onClick: () => invoke('runtime.start', { connection: connection.id, waitMs: 15000 }) }, label('start'))
+                            : h(Button, { tone: 'primary', disabled: Boolean(busy), onClick: () => startConnection(connection) }, label('start'))
                         })(),
                         h(Button, { disabled: Boolean(busy), onClick: () => beginEdit(connection) }, label('edit')),
                         h(Button, { disabled: Boolean(busy), onClick: () => testConnection(connection) }, label('test')),
@@ -3040,30 +3832,82 @@ window.__ModuleLoader__.load({
                           ),
                         )
                       : null,
+                    startErrors[connection.id]
+                      ? h(
+                          'div',
+                          { className: 'vb-warn' },
+                          h('div', { className: 'vb-strong' }, label('instances.startHint')),
+                          h('div', { className: 'vb-muted' }, startErrors[connection.id]),
+                        )
+                      : null,
+                    connection.autoSessions
+                      ? h(
+                          'div',
+                          { className: 'vb-actions' },
+                          h(
+                            Button,
+                            { disabled: Boolean(busy) || instanceBusy === connection.id, onClick: () => discoverInstances(connection) },
+                            instanceBusy === connection.id ? label('loading') : label('instances.choose'),
+                          ),
+                          connection.remoteWorkDir
+                            ? h('span', { className: 'vb-muted vb-ellipsis', title: connection.remoteWorkDir }, connection.remoteWorkDir)
+                            : null,
+                        )
+                      : null,
                     instanceResults[connection.id]
                       ? h(
                           'div',
                           { className: 'vb-field' },
-                          h('div', { className: 'vb-row vb-between' }, h('span', { className: 'vb-label' }, label('instances.title')), h('span', { className: 'vb-muted' }, label('instances.selectHint'))),
-                          (instanceResults[connection.id].instances ?? []).length
+                          h(
+                            'div',
+                            { className: 'vb-row vb-between vb-wrap' },
+                            h('span', { className: 'vb-label' }, label('instances.title')),
+                            h(
+                              'div',
+                              { className: 'vb-actions' },
+                              instanceResults[connection.id].allWorkDirs
+                                ? h('span', { className: 'vb-muted' }, label('instances.scanAll'))
+                                : h(
+                                    Button,
+                                    {
+                                      disabled: Boolean(busy) || instanceBusy === connection.id,
+                                      onClick: () => discoverInstances(connection, { allWorkDirs: true }),
+                                    },
+                                    label('instances.scanAll'),
+                                  ),
+                              h(
+                                Button,
+                                {
+                                  disabled: Boolean(busy) || instanceBusy === connection.id,
+                                  onClick: () => discoverInstances(connection, { allWorkDirs: instanceResults[connection.id].allWorkDirs === true }),
+                                },
+                                label('instances.refresh'),
+                              ),
+                            ),
+                          ),
+                          instanceResults[connection.id].error
+                            ? h('div', { className: 'vb-error' }, `${label('instances.failed')}: ${instanceResults[connection.id].error}`)
+                            : instanceResults[connection.id].allWorkDirs
+                              ? null
+                              : h('div', { className: 'vb-muted' }, label('instances.scopeHint')),
+                          instanceResults[connection.id].error
+                            ? null
+                            : h(InstanceList, {
+                                rows: instanceResults[connection.id].instances,
+                                scopeWorkDir: instanceResults[connection.id].expectedWorkDir || connection.remoteWorkDir,
+                                currentPort: connection.instancePort,
+                                busy: Boolean(busy) || instanceBusy === connection.id,
+                                onUse: (row) => useInstance(connection, row),
+                              }),
+                          instanceResults[connection.id].setupPath
                             ? h(
                                 'div',
-                                null,
-                                instanceResults[connection.id].instances.map((row) =>
-                                  h(
-                                    'div',
-                                    { className: 'vb-row vb-between vb-wrap', key: `${row.port}-${row.instance}` },
-                                    h('div', { className: 'vb-row vb-grow vb-wrap' },
-                                      h('span', { className: 'vb-mono' }, `${label('instances.port')} ${row.port}`),
-                                      h('span', { className: 'vb-mono vb-muted' }, `pid ${row.pid}`),
-                                      h('span', { className: 'vb-mono vb-muted vb-ellipsis', title: row.work_dir }, row.work_dir),
-                                      connection.instancePort === row.port ? h('span', { className: 'vb-chip' }, label('instances.selected')) : null,
-                                    ),
-                                    h(Button, { disabled: Boolean(busy) || connection.instancePort === row.port, onClick: () => useInstance(connection, row) }, label('instances.use')),
-                                  ),
-                                ),
+                                { className: 'vb-muted' },
+                                `${label('instances.setupHint')} `,
+                                h('code', { className: 'vb-code' }, instanceResults[connection.id].setupPath),
                               )
-                            : h('div', { className: 'vb-muted' }, label('instances.empty')),
+                            : null,
+                          h('div', { className: 'vb-muted' }, label('instances.selectHint')),
                         )
                       : null,
                     deployResults[connection.id]
@@ -3111,6 +3955,19 @@ window.__ModuleLoader__.load({
                           connection.daemon.summary ? h('span', { className: 'vb-muted vb-ellipsis' }, connection.daemon.summary) : null,
                         )
                       : null,
+                        ),
+                      ),
+                      serverScans[group.key]
+                        ? h(DetectedInstances, {
+                            group,
+                            scan: serverScans[group.key],
+                            busy,
+                            scanning: serverScanBusy === group.key,
+                            onScan: () => scanServer(group),
+                            onAdd: (row) => beginNewFromInstance(group, row, serverScans[group.key]),
+                          })
+                        : null,
+                    ),
                   ),
                 )
               : h('div', { className: 'vb-card flat vb-muted' }, label('settings.noConnections')),
@@ -3129,6 +3986,11 @@ window.__ModuleLoader__.load({
                   setClearToken,
                   onDetectShell: detectShell,
                   detectMessage,
+                  draftInstances,
+                  draftInstanceBusy,
+                  onDiscoverInstances: discoverDraftInstances,
+                  onUseDraftInstance: useDraftInstance,
+                  draftOwnerOf: (row) => instanceOwner(connections, row),
                 })
               : null,
           ),

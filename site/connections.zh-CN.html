@@ -135,8 +135,9 @@
         <h3 id="fixed-port">固定端口</h3>
         <p>把 <code>port</code> 留空，插件就用 SSH 用户名派生出每个用户专属的稳定守护进程端口（SHA-1，范围 65000&ndash;65499），与 <code>virtuoso_bridge.basic.bridge._default_remote_port</code> 一致。CIW 侧的 setup 在这个端点上启动守护进程。固定端口的旧版部署在 CIW 重启后无法被发现，所以部署结果会带上 <code>recommendedAutoSessions</code> 和一行指引。</p>
         <h3 id="auto-sessions">自动会话</h3>
-        <p>启用 <code>autoSessions</code> 后，守护进程的端口由操作系统分配，<code>port</code> 不再起作用。插件发现已注册的守护进程，再按端口或工作目录选定一个。</p>
-        <p>在你保存选择之前，发现过程只读。没有选择或匹配到多个实例时，插件会列出候选并报错，而不是自己挑一个。<code>select_instance</code> 在重启之前把选中的端口记到连接上。发现在建立隧道之前执行，所以 Host 转发到的正是 sidecar 将要选定的实例。</p>
+        <p>启用 <code>autoSessions</code> 后，守护进程的端口由操作系统分配，<code>port</code> 不再起作用。插件发现已注册的守护进程，并按连接的 <code>remoteWorkDir</code> 过滤；归一化规则与上游 <code>VB_REMOTE_WORK_DIR</code> 一致。因此同一服务器上的两个 CIW 会各自对应到自己的工作目录，无需手工选择。</p>
+        <p>在你保存选择之前，发现过程只读。没有工作目录过滤且存在多个活动实例时属于歧义：启动会保持运行时停止并打开实例选择器，而不是自行挑一个。选择一行会保存其端口和工作目录，并重启已有运行时；工具调用中的 <code>select_instance</code> 行为相同。发现在建立隧道之前执行，所以 Host 转发到的正是 sidecar 将要选定的实例。</p>
+        <p>连接卡按 SSH 端点分组。组头提供 <strong>检测会话</strong>，列出该服务器上的所有守护进程，并标记已属于某个连接或工作目录子实例的行。没有归属的行提供 <strong>添加为连接</strong>，点击后用服务器、工作目录和端口预填编辑器。自动会话连接的编辑器在保存之前也提供同样的只读扫描。</p>
         <p>这是部署层面的选择：固定端口为一个 CIW 提供稳定端点，自动会话则跟随已注册且被选中的实例。</p>
         <h3 id="attach">部署前挂接</h3>
         <p>固定端口启动会先探测配置的端口。如果这个账号的守护进程以已签名的 capability 握手应答，运行时直接挂接，<strong>完全跳过部署</strong>，并在状态里报告 <code>attach.attached</code> 和复用的 setup 路径。找不到可挂接的守护进程时，运行时才准备暂存根目录、部署 setup。</p>
