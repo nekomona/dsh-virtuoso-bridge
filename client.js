@@ -184,6 +184,7 @@ window.__ModuleLoader__.load({
       'instances.allConfigured': 'Every detected instance already has a connection.',
       'instances.startHint': 'Several instances were found. Pick the one this connection should use.',
       'instances.hostStale': 'The Virtuoso Bridge host is still running the previous build. Restart DSH to load the updated host half, then discover again.',
+      'instances.badRemotePython': 'The remote python used for discovery is a shell wrapper that cannot run Python code. Put a real Python 3 path (for example /usr/bin/python3) first on the server PATH, then discover again.',
       'instances.setupHint': 'Load this in the intended CIW:',
       'instances.selectedScope': 'Selected instance',
       'conn.serverConnections': 'connections',
@@ -500,6 +501,7 @@ window.__ModuleLoader__.load({
       'instances.allConfigured': '所有检测到的实例都已有连接。',
       'instances.startHint': '发现了多个实例，请选择此连接应使用的实例。',
       'instances.hostStale': 'Virtuoso Bridge 宿主仍在运行旧版本。请重启 DSH 以加载更新后的宿主端，然后重新发现。',
+      'instances.badRemotePython': '用于发现的远端 python 是无法执行 Python 代码的包装脚本。请在服务器的 PATH 中优先提供真实的 Python 3 路径（例如 /usr/bin/python3），然后重新发现。',
       'instances.setupHint': '在目标 CIW 中加载：',
       'instances.selectedScope': '已选实例',
       'conn.serverConnections': '个连接',
@@ -1459,10 +1461,13 @@ window.__ModuleLoader__.load({
        * "unknown connection [object Object]" and lacks the select action; name
        * the real remedy (restart DSH) instead of showing that mismatch.
        */
-      function hostVersionHint(message) {
+      function instanceErrorHint(message) {
         const text = String(message || '')
         if (/unknown connection \[object Object\]|unknown dashboard action connection\.select_instance/i.test(text)) {
           return label('instances.hostStale')
+        }
+        if (/python3?: eval|syntax error near unexpected token|not a normal interpreter/i.test(text)) {
+          return label('instances.badRemotePython')
         }
         return text
       }
@@ -1816,7 +1821,7 @@ window.__ModuleLoader__.load({
                 onError: (failure) => {
                   setInstances({
                     ok: false,
-                    error: hostVersionHint(failure.message),
+                    error: instanceErrorHint(failure.message),
                     instances: [],
                     allWorkDirs: options.allWorkDirs === true,
                     scannedAt: Date.now(),
@@ -1843,7 +1848,7 @@ window.__ModuleLoader__.load({
             {
               timeoutMs: 120_000,
               onError: (failure) => {
-                setInstances((current) => ({ ...(current ?? {}), error: hostVersionHint(failure.message) }))
+                setInstances((current) => ({ ...(current ?? {}), error: instanceErrorHint(failure.message) }))
                 return true
               },
             },
@@ -2317,7 +2322,7 @@ window.__ModuleLoader__.load({
 
       // Pure presentation helpers, exposed for the Node tests. DSH only reads
       // inject/apply from the plugin object, so this stays internal.
-      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath, hostVersionHint }
+      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath, instanceErrorHint }
 
       function historyTypeKey(kind) {
         const text = String(kind || '')
@@ -2584,7 +2589,7 @@ window.__ModuleLoader__.load({
                 onError: (failure) => {
                   setServerScans((current) => ({
                     ...current,
-                    [group.key]: { ok: false, error: hostVersionHint(failure.message), instances: [], scannedAt: Date.now() },
+                    [group.key]: { ok: false, error: instanceErrorHint(failure.message), instances: [], scannedAt: Date.now() },
                   }))
                   return true
                 },
@@ -3330,7 +3335,7 @@ window.__ModuleLoader__.load({
                     ...current,
                     [key]: {
                       ok: false,
-                      error: hostVersionHint(failure.message),
+                      error: instanceErrorHint(failure.message),
                       instances: [],
                       allWorkDirs: options.allWorkDirs === true,
                       scannedAt: Date.now(),
@@ -3359,7 +3364,7 @@ window.__ModuleLoader__.load({
             {
               timeoutMs: 120_000,
               onError: (failure) => {
-                setStartErrors((current) => ({ ...current, [key]: hostVersionHint(failure.message) }))
+                setStartErrors((current) => ({ ...current, [key]: instanceErrorHint(failure.message) }))
                 return true
               },
             },
@@ -3384,7 +3389,7 @@ window.__ModuleLoader__.load({
             {
               onError: (failure) => {
                 if (/automatic-session discovery found/i.test(String(failure?.message || ''))) {
-                  setStartErrors((current) => ({ ...current, [connection.id]: hostVersionHint(failure.message) }))
+                  setStartErrors((current) => ({ ...current, [connection.id]: instanceErrorHint(failure.message) }))
                   discoverInstances(connection, { allWorkDirs: true })
                   return true
                 }
@@ -3435,7 +3440,7 @@ window.__ModuleLoader__.load({
                 onError: (failure) => {
                   setServerScans((current) => ({
                     ...current,
-                    [group.key]: { ok: false, error: hostVersionHint(failure.message), instances: [], scannedAt: Date.now() },
+                    [group.key]: { ok: false, error: instanceErrorHint(failure.message), instances: [], scannedAt: Date.now() },
                   }))
                   return true
                 },
@@ -3471,7 +3476,7 @@ window.__ModuleLoader__.load({
               { connection: editing, allWorkDirs: true, timeoutSec: 25 },
               {
                 onError: (failure) => {
-                  setDraftInstances({ ok: false, error: hostVersionHint(failure.message), instances: [], scannedAt: Date.now() })
+                  setDraftInstances({ ok: false, error: instanceErrorHint(failure.message), instances: [], scannedAt: Date.now() })
                   return true
                 },
               },

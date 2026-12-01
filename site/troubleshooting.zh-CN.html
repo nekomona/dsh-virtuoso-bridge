@@ -43,6 +43,7 @@
           <li><a href="#trust">主机密钥信任</a></li>
           <li><a href="#daemon">守护进程故障</a>
             <ol>
+              <li><a href="#daemon-python">远端 Python 包装脚本</a></li>
               <li><a href="#daemon-missing">无监听或旧版</a></li>
               <li><a href="#daemon-auth">认证失败</a></li>
               <li><a href="#dialog-blocked">被弹窗阻塞</a></li>
@@ -108,6 +109,9 @@
 
         <h2 id="daemon">守护进程故障</h2>
         <p>守护进程故障不是 SSH 故障。<strong>测试</strong> 与 <code>test_connection</code> 分层报告：SSH 可达性与认证、远端 Python 解释器、暂存根目录，以及配置的守护进程端口上是什么在应答。运行时没启动时，它们也能执行。</p>
+
+        <h3 id="daemon-python">远端 Python 包装脚本</h3>
+        <p>发现和部署都通过 <code>python -c</code> 执行生成的 Python 代码。插件会用真实负载探测候选解释器，优先使用 <code>$CDSHOME/tools.lnx86/python/64bit/bin/python3</code>，其次是 <code>/usr/bin/python3</code>，并跳过 Calibre 的 <code>python3</code> 等无法处理括号的 shell 包装脚本。如果站点只暴露包装脚本，请把真实的 Python 3 放到远端 PATH 更前面。</p>
 
         <h3 id="daemon-missing">无监听或旧版</h3>
         <p><code>no-listener</code> 表示配置的端口上没有任何监听。<code>legacy</code> 表示那里应答的是另一代 bridge，通常是监听别的端口的旧 bundle。插件不会复用这两种守护进程。部署再加载的完整流程见 <a href="connections.zh-CN.html#deploy">守护进程部署</a>。</p>

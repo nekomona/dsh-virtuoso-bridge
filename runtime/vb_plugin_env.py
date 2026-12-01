@@ -102,6 +102,12 @@ def isolate_runtime_env(env_file: str | Path | None = None) -> Path:
     # adoption hook is installed here: every helper calls this function before
     # it constructs an SSHClient, and the patch is a no-op without the switch.
     install_plugin_tunnel()
+    # Prefer a real remote interpreter over shell wrappers such as Calibre's
+    # python3. Optional: an upstream layout change must not break a helper.
+    try:
+        install_remote_python_patch()
+    except Exception:  # noqa: BLE001 - detection keeps upstream behaviour
+        pass
     return path
 
 
@@ -1049,8 +1055,138 @@ def classify_deployment_failure(error: Exception, info: dict | None = None) -> d
     return result
 
 
-__all__ = [
-    "EMPTY_ENV_TEXT",
+# --------------------------------------------------------------------------
+# Remote Python selection (skip shell wrappers such as the Calibre python3)
+# --------------------------------------------------------------------------
+# Discovery and deployment run generated Python through "python -c". Some
+# site tools put a wrapper on PATH (for example Calibre's python3) that evals
+# the argument in a shell and dies on parentheses. Upstream only asks for
+# "--version", so it can select that wrapper and then fail with "syntax error
+# near unexpected token". Probe with a real payload instead, and prefer the
+# Cadence-bundled interpreter and absolute system paths before PATH lookup.
+
+REMOTE_PYTHON_PATCH_MARKER = "plugin-remote-python-shim-v1"
+
+_REMOTE_PYTHON_PROBE = 'import sys; sys.stdout.write("PYOK %d %d" % (sys.version_info[0], sys.version_info[1]))'
+
+REMOTE_PYTHON_CANDIDATES = (
+    '"${CDSHOME:-}/tools.lnx86/python/64bit/bin/python3"',
+    '"${CDS_INST_DIR:-}/tools.lnx86/python/64bit/bin/python3"',
+    '"${CDS_HOME:-}/tools.lnx86/python/64bit/bin/python3"',
+    '"/usr/bin/python3"',
+    '"/usr/local/bin/python3"',
+    '"/usr/bin/python"',
+    '"python3"',
+    '"python"',
+)
+
+
+def remote_python_detect_command() -> str:
+    """POSIX shell probe returning CMD and PYOK lines."""
+    probe = shlex.quote(_REMOTE_PYTHON_PROBE)
+    return (
+        "set -- " + " ".join(REMOTE_PYTHON_CANDIDATES) + ";"
+        ' for py in "$@"; do'
+        '  case "$py" in'
+        '   /*) [ -x "$py" ] || continue ;;'
+        '   *) command -v "$py" >/dev/null 2>&1 || continue ;;'
+        '  esac;'
+        f'  out=$("$py" -c {probe} 2>/dev/null) || continue;'
+        '  case "$out" in'
+        '   PYOK*) ;;'
+        '   *) continue ;;'
+        '  esac;'
+        '  echo "CMD:$py";'
+        '  echo "$out";'
+        '  exit 0;'
+        ' done;'
+        ' echo "CMD:NONE"'
+    )
+
+
+def select_remote_python(output: str) -> tuple[str, int, int] | None:
+    """Parse the probe output; None when no candidate ran the payload."""
+    python_cmd = ""
+    version: tuple[int, int] | None = None
+    for raw in str(output or "").splitlines():
+        line = raw.strip()
+        if line.startswith("CMD:"):
+            candidate = line[4:].strip()
+            if candidate and candidate != "NONE":
+                python_cmd = candidate
+        elif line.startswith("PYOK"):
+            parts = line.split()
+            if len(parts) >= 3:
+                try:
+                    version = (int(parts[1]), int(parts[2]))
+                except ValueError:
+                    version = None
+    if python_cmd and version is not None:
+        return python_cmd, version[0], version[1]
+    return None
+
+
+def detect_remote_python(ssh, runner=None, timeout: float | None = None):
+    """Return (command, major, minor) for this client, or None."""
+    cached = getattr(ssh, "_vb_plugin_remote_python", None)
+    if cached:
+        return cached
+    runner = runner or getattr(ssh, "_ssh_runner", None) or getattr(ssh, "ssh_runner", None)
+    if runner is None:
+        return None
+    plain = remote_python_detect_command()
+    commands = [plain]
+    try:
+        from virtuoso_bridge.cadence_env import CadenceEnvironment
+
+        environment = CadenceEnvironment.from_env(getattr(ssh, "_profile", None))
+        if environment.script:
+            commands.insert(0, environment.wrap(plain))
+    except Exception:  # noqa: BLE001 - the shim must never block a helper
+        pass
+    kwargs = {"timeout": timeout} if timeout is not None else {}
+    for command in commands:
+        try:
+            result = runner.run_command(command, **kwargs)
+        except Exception:  # noqa: BLE001 - try the next probe shape
+            continue
+        selected = select_remote_python(getattr(result, "stdout", ""))
+        if selected is not None:
+            try:
+                ssh._vb_plugin_remote_python = selected
+            except Exception:  # noqa: BLE001 - fake/partial clients in tests
+                pass
+            return selected
+    return None
+
+
+def install_remote_python_patch() -> dict | None:
+    """Patch SSHClient._detect_remote_python for this helper process."""
+    from virtuoso_bridge.transport.tunnel import SSHClient
+
+    if getattr(SSHClient, "_vb_plugin_remote_python_marker", None) == REMOTE_PYTHON_PATCH_MARKER:
+        return {"patched": [], "alreadyInstalled": True}
+    original = _unbound(SSHClient.__dict__.get("_detect_remote_python"))
+    if original is None:
+        return None
+
+    def _plugin_detect_remote_python(self, runner=None, *, timeout=None):
+        try:
+            selected = detect_remote_python(self, runner, timeout=timeout)
+        except Exception:  # noqa: BLE001 - fall back to upstream detection
+            selected = None
+        if selected is not None:
+            return selected
+        return original(self, runner, timeout=timeout)
+
+    SSHClient._vb_plugin_original_detect_remote_python = original
+    SSHClient._detect_remote_python = _plugin_detect_remote_python
+    SSHClient._vb_plugin_remote_python_marker = REMOTE_PYTHON_PATCH_MARKER
+    return {"patched": ["detect_remote_python"]}
+
+
+__all__ = [    "EMPTY_ENV_TEXT",
+    "REMOTE_PYTHON_PATCH_MARKER",
     "PLUGIN_TUNNEL_DEAD_MESSAGE",
     "PLUGIN_TUNNEL_LOCAL_PORT_ENV",
     "PLUGIN_TUNNEL_OWNER_ENV",
@@ -1063,10 +1199,12 @@ __all__ = [
     "adopt_plugin_tunnel",
     "classify_deployment_failure",
     "configured_scratch_root",
+    "detect_remote_python",
     "empty_env_file",
     "ensure_scratch_root",
     "inspect_path",
     "install_plugin_tunnel",
+    "install_remote_python_patch",
     "install_scratch_root_guard",
     "isolate_runtime_env",
     "normalize_client_scratch_root",
@@ -1077,5 +1215,7 @@ __all__ = [
     "plugin_tunnel_report",
     "prepare_scratch_root",
     "remote_home",
+    "remote_python_detect_command",
     "resolve_scratch_root",
+    "select_remote_python",
 ]

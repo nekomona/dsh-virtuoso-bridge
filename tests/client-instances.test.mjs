@@ -127,9 +127,13 @@ test('workdir sub-instances are matched by their own workdir', () => {
 
 test('a stale Host build is named instead of showing its raw mismatch', () => {
   const helpers = loadHelpers()
-  assert.equal(helpers.hostVersionHint('unknown connection [object Object]'), 'instances.hostStale')
-  assert.equal(helpers.hostVersionHint('unknown dashboard action connection.select_instance'), 'instances.hostStale')
-  assert.equal(helpers.hostVersionHint('SSH authentication failed'), 'SSH authentication failed')
+  assert.equal(helpers.instanceErrorHint('unknown connection [object Object]'), 'instances.hostStale')
+  assert.equal(helpers.instanceErrorHint('unknown dashboard action connection.select_instance'), 'instances.hostStale')
+  assert.equal(
+    helpers.instanceErrorHint('DiscoveryError: python3: eval: line 192: syntax error near unexpected token `('),
+    'instances.badRemotePython',
+  )
+  assert.equal(helpers.instanceErrorHint('SSH authentication failed'), 'SSH authentication failed')
 })
 
 test('remote workdirs are normalized like posixpath.normpath', () => {

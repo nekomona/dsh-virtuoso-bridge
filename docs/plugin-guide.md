@@ -234,8 +234,11 @@ workdir without a manual selector. The filter is passed to the bridge and applie
 again before the tunnel opens, so the Host forwards to the instance the sidecar
 will select.
 
-Without a workdir filter, more than one remaining instance is ambiguous: Start
-keeps the runtime stopped and opens the instance chooser instead of guessing.
+Discovery probes the remote interpreter with a real `python -c` payload, prefers
+the Cadence-bundled Python and then `/usr/bin/python3`, and skips shell wrappers
+such as Calibre's `python3` that fail on parentheses. Without a workdir filter,
+more than one remaining instance is ambiguous: Start keeps the runtime stopped and
+opens the instance chooser instead of guessing.
 Choosing a row stores its port and workdir on the connection and restarts an
 existing runtime. **Scan all workdirs** lists the rest of the server, and detected
 rows without a connection can be added in one click. Each sub-instance has its

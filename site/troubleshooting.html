@@ -43,6 +43,7 @@
           <li><a href="#trust">Host-key trust</a></li>
           <li><a href="#daemon">Daemon failures</a>
             <ol>
+              <li><a href="#daemon-python">Remote Python wrappers</a></li>
               <li><a href="#daemon-missing">No listener or legacy</a></li>
               <li><a href="#daemon-auth">Auth failed</a></li>
               <li><a href="#dialog-blocked">Blocked by a dialog</a></li>
@@ -108,6 +109,9 @@
 
         <h2 id="daemon">Daemon failures</h2>
         <p>A daemon failure is not an SSH failure. <strong>Test</strong> and <code>test_connection</code> report each layer separately: SSH reachability and authentication, the remote Python interpreter, the scratch root, and whatever answers the configured daemon port. They work even when no runtime is running.</p>
+
+        <h3 id="daemon-python">Remote Python wrappers</h3>
+        <p>Discovery and deployment execute generated Python through <code>python -c</code>. The plugin probes each candidate with a real payload, prefers <code>$CDSHOME/tools.lnx86/python/64bit/bin/python3</code> and then <code>/usr/bin/python3</code>, and skips shell-wrapper interpreters such as Calibre's <code>python3</code> that fail on parentheses. If a site exposes only a wrapper, put a real Python 3 earlier on the remote PATH.</p>
 
         <h3 id="daemon-missing">No listener or legacy</h3>
         <p><code>no-listener</code> means nothing listens on the configured port. <code>legacy</code> means another generation of the bridge answers there, usually an old bundle on a different port. Neither is reused. <a href="connections.html#deploy">Daemon deployment</a> covers the deploy-and-load sequence.</p>
