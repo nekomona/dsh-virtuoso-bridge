@@ -136,6 +136,17 @@ test('a stale Host build is named instead of showing its raw mismatch', () => {
   assert.equal(helpers.instanceErrorHint('SSH authentication failed'), 'SSH authentication failed')
 })
 
+test('a matching daemon build is a confirmation, not a compatibility warning', () => {
+  const { daemonCompatibility } = loadHelpers()
+  const match = daemonCompatibility('daemon build: instance-discovery-3')
+  assert.deepEqual(match, { build: 'daemon build: instance-discovery-3', warning: '' })
+  assert.deepEqual(daemonCompatibility(''), { build: '', warning: '' })
+  assert.deepEqual(daemonCompatibility(undefined), { build: '', warning: '' })
+  // The mismatch form keeps its reload guidance and stays an actionable hint.
+  const mismatch = "Daemon build 'instance-discovery-2' differs from client bundle instance-discovery-3; compatibility is determined by signed protocol/capabilities."
+  assert.deepEqual(daemonCompatibility(mismatch), { build: '', warning: mismatch })
+})
+
 test('remote workdirs are normalized like posixpath.normpath', () => {
   const { normalizeRemotePath } = loadHelpers()
   assert.equal(normalizeRemotePath('/work/a/'), '/work/a')

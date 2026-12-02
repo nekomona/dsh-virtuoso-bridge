@@ -1485,6 +1485,19 @@ window.__ModuleLoader__.load({
         return label('daemon.unknown')
       }
 
+      /**
+       * Upstream reports a matching daemon build as "daemon build: <id>" — a
+       * compatibility confirmation, not a warning. Only the mismatch form
+       * carries reload guidance worth an orange hint, so a matching build is
+       * kept for the details block instead of the panel warning slot.
+       */
+      const DAEMON_BUILD_MATCH = /^daemon build:\s*\S+$/i
+      function daemonCompatibility(value) {
+        const text = String(value ?? '').trim()
+        if (!text) return { build: '', warning: '' }
+        return DAEMON_BUILD_MATCH.test(text) ? { build: text, warning: '' } : { build: '', warning: text }
+      }
+
       function Pill(props) {
         return h('span', { className: `vb-pill ${props.state || ''}` }, props.children || stateLabel(props.state))
       }
@@ -1874,6 +1887,7 @@ window.__ModuleLoader__.load({
         const pending = runtime?.pendingHostKey ?? testInfo?.pendingHostKey
         const daemon = runtime?.daemon ?? connection.daemon
         const daemonReady = daemon?.state === 'ready' || runtime?.health?.daemonResponsive === true
+        const compatibility = daemonCompatibility(runtime?.daemonCompatibility)
         const dialogBlocked = runtime?.dialog?.status === 'blocked'
         const dialogTitle = runtime?.dialog?.dialogs?.map((item) => item.title).filter(Boolean).join(', ')
         const dialogIndeterminate = runtime?.dialog && runtime.dialog.status !== 'clear' && !dialogBlocked
@@ -1993,6 +2007,7 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'vb-mono vb-muted vb-wrap' }, `instance ${runtime.instance.port} · pid ${runtime.instance.pid} · ${runtime.instance.work_dir}`)
               : null,
             runtime?.stage ? h('div', { className: 'vb-muted' }, `stage: ${runtime.stage}`) : null,
+            compatibility.build ? h('div', { className: 'vb-mono vb-muted vb-wrap' }, compatibility.build) : null,
             runtime?.tunnel?.pid
               ? h('div', { className: 'vb-mono vb-muted vb-wrap' }, `tunnel pid ${runtime.tunnel.pid}`)
               : null,
@@ -2000,9 +2015,7 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'vb-mono vb-muted vb-wrap' }, agents.slice(0, 4).map((agent) => shortId(agent.sessionId)).join(' · '))
               : null,
           ),
-          runtime?.daemonCompatibility
-            ? h('div', { className: 'vb-hint' }, runtime.daemonCompatibility)
-            : null,
+          compatibility.warning ? h('div', { className: 'vb-hint' }, compatibility.warning) : null,
           dialogBlocked
             ? h(
                 'div',
@@ -2322,7 +2335,7 @@ window.__ModuleLoader__.load({
 
       // Pure presentation helpers, exposed for the Node tests. DSH only reads
       // inject/apply from the plugin object, so this stays internal.
-      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath, instanceErrorHint }
+      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath, instanceErrorHint, daemonCompatibility }
 
       function historyTypeKey(kind) {
         const text = String(kind || '')
