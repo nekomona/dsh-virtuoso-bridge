@@ -1,0 +1,37 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { TOOLS, TOOL_NAMES, findTool, listTools, normalizeProfile, normalizeScope, profileSummary } from '../lib/mcp/registry.js'
+
+test('the registry has 37 unique namespaced tools', () => {
+  assert.equal(TOOLS.length, 37)
+  assert.equal(new Set(TOOL_NAMES).size, 37)
+  for (const name of TOOL_NAMES) assert.match(name, /^vb_[a-z_]+$/)
+})
+
+test('profiles and scopes filter cumulatively', () => {
+  assert.equal(listTools('readonly', 'readOnly').length, 11)
+  assert.equal(listTools('core', 'readOnly').length, 11)
+  assert.equal(listTools('core', 'standard').length, 20)
+  assert.equal(listTools('core', 'admin').length, 26)
+  assert.equal(listTools('extended', 'readOnly').length, 18)
+  assert.equal(listTools('extended', 'admin').length, 37)
+  assert.equal(normalizeProfile('nope'), 'core')
+  assert.equal(normalizeScope('nope'), 'readOnly')
+  assert.equal(profileSummary().length, 3)
+})
+
+test('every tool has a schema, description and annotations', () => {
+  for (const tool of TOOLS) {
+    assert.ok(tool.description.length > 10)
+    assert.equal(tool.inputSchema.type, 'object')
+    assert.ok(tool.annotations)
+    assert.ok(['readOnly', 'standard', 'admin'].includes(tool.minScope))
+    assert.ok(['readonly', 'core', 'extended'].includes(tool.profile))
+  }
+  assert.equal(findTool('vb_evaluate').inputSchema.required[0], 'expr')
+  assert.equal(findTool('vb_script_run').inputSchema.required[0], 'description')
+  assert.equal(findTool('vb_stop').annotations.destructiveHint, true)
+  assert.equal(findTool('vb_status').annotations.readOnlyHint, true)
+  assert.equal(findTool('vb_trust_host').minScope, 'admin')
+  assert.equal(findTool('vb_list_libraries').profile, 'extended')
+})
