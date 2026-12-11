@@ -380,6 +380,55 @@ def _ciw_lane_blocked(payload: Any) -> bool:
     return any(marker.lower() in lowered for marker in _CIW_SKIP_MARKERS)
 
 
+def _x11_rejected_path(detail: str, fallback: str) -> str:
+    """The directory the private-dir prelude rejected, taken from its stderr."""
+    lines = [line.strip() for line in detail.splitlines() if line.strip()]
+    if lines:
+        _message, separator, tail = lines[-1].rpartition(": ")
+        if separator and tail.startswith("/"):
+            return tail
+    return fallback
+
+
+def _x11_access_remedy(code: Any, detail: str, path: str) -> str:
+    """One actionable sentence for a rejected X11 helper directory.
+
+    The remote prelude classifies the failure in its stderr; the remedy keeps
+    the operator to a single-level fix and never suggests a recursive chmod.
+    """
+    lowered = detail.lower()
+    if "symlink" in lowered:
+        return (
+            "It is a symlink and was not followed; remove or rename that one "
+            "entry on the server, then reconnect"
+        )
+    if "wrong owner" in lowered:
+        return (
+            "It belongs to a different account; ask that account to remove it, "
+            "or configure another remote scratch root, then reconnect"
+        )
+    if "after chmod" in lowered or "not private" in lowered:
+        return (
+            "Its mode could not be kept at 0700; run "
+            f"`chmod 700 {shlex.quote(path)}` for that one directory on the "
+            "server (never `chmod -R`), then reconnect"
+        )
+    if "unsafe remote" in lowered:
+        return (
+            "It is a symlink or not a real directory; remove or rename that "
+            "one entry on the server, then reconnect"
+        )
+    if code == 74:
+        return (
+            "The remote stat could not read its owner and mode; check the "
+            "account's access to that path, then reconnect"
+        )
+    return (
+        "Check that it exists, is owned by the SSH login user and is mode "
+        "0700, then reconnect"
+    )
+
+
 class BridgeRuntime:
     def __init__(self, *, profile: str | None, local: bool, timeout: int) -> None:
         self.profile = profile
@@ -515,9 +564,23 @@ class BridgeRuntime:
     def _prepare_dialog_helper(self, ssh: Any) -> None:
         """Predeploy/verify the existing X11 dialog helper for this runtime.
 
-        This is only a wrapper around virtuoso_bridge.virtuoso.x11: the helper
-        path, upload and file are owned by the bridge.  Failures are logged and
-        never fail the runtime; an explicit dismiss call will surface them.
+        The helper file and its path are owned by virtuoso_bridge.virtuoso.x11,
+        but every directory above it is created or verified through the bridge
+        private-directory prelude.  A bare ``mkdir -p`` would leave
+        ``virtuoso_bridge_<user>/`` at the ambient umask (0755 on most hosts),
+        and the next automatic instance discovery would then reject the
+        registry root.  The prelude starts just below the resolved scratch root
+        and never touches that root itself (``/tmp`` is shared).
+
+        An existing directory tree is verified even on a cache hit.  A reject
+        (symlink, wrong owner, or a failed mode check) stops the predeployment
+        before any upload; there is no unverified upload fallback.  The whole
+        step stays optional: failures are logged and never fail the runtime, and
+        an explicit dismiss call still surfaces them.  A pre-existing 0755
+        registry directory blocks discovery before this sidecar starts, so an
+        operator repairs that one level with ``chmod 700`` on the host; nothing
+        here recursively rewrites permissions or lets read-only discovery mutate
+        the remote disk.
         """
         runner = getattr(ssh, "gui_runner", None) or getattr(ssh, "ssh_runner", None)
         user = getattr(runner, "user", None) or getattr(ssh, "remote_user", None)
@@ -526,6 +589,9 @@ class BridgeRuntime:
         try:
             from virtuoso_bridge.transport.remote_paths import (
                 default_virtuoso_bridge_dir,
+                private_dir_shell_prelude,
+                private_dirs_below,
+                remote_scratch_root,
                 resolve_client_id,
             )
             from virtuoso_bridge.virtuoso import x11
@@ -534,20 +600,63 @@ class BridgeRuntime:
                 user, "x11", resolve_client_id(self.profile)
             )
             remote_path = f"{remote_dir}/x11_dismiss_dialog.py"
-            check = runner.run_command(f"test -s {shlex.quote(remote_path)}")
-            if getattr(check, "returncode", 1) == 0:
-                return
-            path = x11._ensure_helper(runner, user, self.profile)
-            check = runner.run_command(f"test -s {shlex.quote(path)}")
-            if getattr(check, "returncode", 1) != 0:
-                # The upstream helper upload is best-effort; retry its own
-                # upload primitive once and verify before giving up.
-                runner.run_command(f"mkdir -p {shlex.quote(remote_dir)}")
-                runner.upload(x11._HELPER_SCRIPT, remote_path)
+            root = (remote_scratch_root() or self.scratch_root or "/tmp").rstrip("/") or "/"
+
+            def helper_exists() -> bool:
                 check = runner.run_command(f"test -s {shlex.quote(remote_path)}")
-            if getattr(check, "returncode", 1) != 0:
-                raise RuntimeError(f"X11 dialog helper is missing at {remote_path}")
-            log(f"X11 dialog helper ready at {remote_path}")
+                return getattr(check, "returncode", 1) == 0
+
+            def ensure_private_dirs() -> None:
+                # One probe per level, outermost first: this includes the
+                # registry level ``virtuoso_bridge_<user>/`` that discovery
+                # validates, not only the leaf ``x11/`` directory.
+                dirs = private_dirs_below(root, remote_dir)
+                prelude = private_dir_shell_prelude("x11")
+                body = " && ".join(
+                    f"vb_ensure_dir {shlex.quote(path)}" for path in dirs
+                )
+                result = runner.run_command(prelude + body)
+                if getattr(result, "returncode", 1) == 0:
+                    return
+                code = getattr(result, "returncode", "?")
+                detail = str(getattr(result, "stderr", "") or "").strip()
+                level = _x11_rejected_path(detail, remote_dir)
+                remedy = _x11_access_remedy(code, detail, level)
+                reason = detail or "no diagnostic from the remote host"
+                raise RuntimeError(
+                    f"X11 helper directory rejected at {level} (exit {code}) "
+                    f"while preparing {remote_dir}: {reason}. {remedy}; "
+                    "no helper was uploaded"
+                )
+
+            # Verify the parent chain before the cache hit: a helper that is
+            # already deployed must not keep an unsafe (0755) registry level.
+            ensure_private_dirs()
+            if helper_exists():
+                return
+
+            last_error = "the upload did not produce a non-empty helper"
+            for _attempt in (1, 2):
+                # The first upload and the retry share this one safe path; a
+                # failure never falls back to an unverified mkdir/upload.
+                ensure_private_dirs()
+                try:
+                    uploaded = runner.upload(x11._HELPER_SCRIPT, remote_path)
+                except Exception as error:  # noqa: BLE001 - one retry, then report
+                    last_error = f"{type(error).__name__}: {error}"
+                    continue
+                if getattr(uploaded, "returncode", 0) != 0:
+                    detail = str(getattr(uploaded, "stderr", "") or "").strip()
+                    code = getattr(uploaded, "returncode", "?")
+                    last_error = detail or f"upload exited {code}"
+                    continue
+                if helper_exists():
+                    log(f"X11 dialog helper ready at {remote_path}")
+                    return
+                last_error = f"the helper is missing after upload at {remote_path}"
+            raise RuntimeError(
+                f"X11 dialog helper predeployment failed at {remote_path}: {last_error}"
+            )
         except Exception as error:
             log(f"X11 dialog helper predeployment skipped: {error}", "warn")
 
