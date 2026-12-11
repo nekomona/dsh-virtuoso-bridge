@@ -413,6 +413,10 @@ Behavior:
 - The Chat tool card shows `Script: <description>`, code, and result and is
   always expandable. A bridge `execute_skill` call uses the same card, showing
   its SKILL source as code; both cards carry the Virtuoso Bridge badge.
+- Scripts expose `list_pdk()`, `search_pdk(query, lib=None, limit=20)` and
+  `describe_pdk(lib)` for server-local PDK discovery. Roots come from
+  `VB_PDK_ROOTS` and `VB_CDS_LIB`; remote-only PDKs are absent. See the
+  [PDK helper reference](pdk-python-api.md).
 
 ### `virtuoso_bridge_setup`
 

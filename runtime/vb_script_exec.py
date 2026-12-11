@@ -41,6 +41,8 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from vb_pdk import describe_pdk, list_pdk, pdk_roots, search_pdk
+
 # Unix-epoch milliseconds at import. The plugin passes ``context.t0Ms`` from
 # ``Date.now()``, so the phase origin must be on the same epoch clock; the
 # durations inside a job (import/connect/body) use ``time.monotonic()``.
@@ -599,6 +601,15 @@ class JobRunner:
             "work_dir": self.workdir,
             "data_dir": Path(self.context.get("dataDir") or self.job_dir.parent.parent),
             "bridge_source_dir": VENDOR_SRC.parent if VENDOR_SRC.is_dir() else None,
+            "pdk": {
+                "roots": pdk_roots,
+                "list": list_pdk,
+                "search": search_pdk,
+                "describe": describe_pdk,
+            },
+            "list_pdk": list_pdk,
+            "search_pdk": search_pdk,
+            "describe_pdk": describe_pdk,
             "Path": Path,
             "json": json,
             "time": time,
