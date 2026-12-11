@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { BridgeManager } from './lib/manager.js'
 import { registerHttp } from './lib/http.js'
 import { registerTools } from './lib/tools.js'
+import { registerMcp } from './lib/mcp/server.js'
 import { SettingsStore } from './lib/store.js'
 import { SetupManager } from './lib/setup.js'
 import { ensureDir } from './lib/util.js'
@@ -31,6 +32,7 @@ export function apply(ctx, config = {}) {
     let manager
     let tools
     let http
+    let mcp
     let skillDisposer
     let disposed = false
     const store = new SettingsStore({ dataDir, baseConfig: config })
@@ -56,11 +58,20 @@ export function apply(ctx, config = {}) {
     // (and re-registered if it is replaced), instead of reading a one-shot
     // ctx.get() during this plugin's initial activation.
     ctx.inject(['webServer'], (webCtx) => {
+      mcp = registerMcp({ ctx: webCtx, manager, log, version: pkg.version })
+      manager.mcp = mcp
       http = registerHttp({ ctx: webCtx, manager, log })
       manager.dashboard = http
       webCtx.effect(
         () => () => {
           manager.dashboard = undefined
+          manager.mcp = undefined
+          try {
+            mcp?.dispose()
+          } catch {
+            // ignore
+          }
+          mcp = undefined
           try {
             http?.dispose()
           } catch {

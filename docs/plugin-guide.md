@@ -426,6 +426,15 @@ Behavior:
 - `configure`, `set_source`
 - `caches`, `clear_cache`
 
+### MCP server
+
+The **MCP server** section of the settings page exposes the managed runtime as
+a local Streamable HTTP MCP endpoint. Enable it, choose a tool profile and an
+authorization scope, then create a token and copy the client configuration.
+The token is shown once; rotate or revoke it from the same card. The card also
+lists active sessions and closes them. See [the MCP guide](mcp-server.md) for
+the endpoint, profiles, scopes, tools, resources and troubleshooting.
+
 ### CIW diagnostics in tool results
 
 A `virtuoso_bridge_api` `call` and a settled `virtuoso_bridge_script` job append a

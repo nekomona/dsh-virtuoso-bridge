@@ -43,6 +43,7 @@
     "docs/*.md",
     "LICENSE",
     "lib/*.js",
+    "lib/mcp/*.js",
     "runtime/*.py",
     "virtuoso-bridge-lite.pin.json",
     "virtuoso-bridge-lite/pyproject.toml",

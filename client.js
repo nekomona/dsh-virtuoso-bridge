@@ -83,6 +83,38 @@ window.__ModuleLoader__.load({
       'section.actions': 'Ongoing actions',
       'section.logs': 'Recent activity',
       'section.globalHistory': 'Activity',
+      'mcp.title': 'MCP server',
+      'mcp.enabled': 'Enabled',
+      'mcp.disabled': 'Disabled',
+      'mcp.enable': 'Enable',
+      'mcp.disable': 'Disable',
+      'mcp.profile': 'Tool profile',
+      'mcp.scope': 'Authorization scope',
+      'mcp.profile.readonly': 'Read-only',
+      'mcp.profile.core': 'Core',
+      'mcp.profile.extended': 'Extended',
+      'mcp.scope.readOnly': 'Read-only',
+      'mcp.scope.standard': 'Standard',
+      'mcp.scope.admin': 'Admin',
+      'mcp.endpoint': 'Endpoint',
+      'mcp.token': 'Authorization token',
+      'mcp.tokenSet': 'Token configured',
+      'mcp.noToken': 'No token configured',
+      'mcp.created': 'Created',
+      'mcp.rotate': 'Create / rotate token',
+      'mcp.revoke': 'Revoke token',
+      'mcp.tokenOnce': 'Copy this token now; it is shown only once.',
+      'mcp.config': 'Client configuration',
+      'mcp.copy': 'Copy',
+      'mcp.copied': 'Copied',
+      'mcp.sessions': 'Sessions',
+      'mcp.noSessions': 'No active sessions.',
+      'mcp.client': 'Client',
+      'mcp.calls': 'Calls',
+      'mcp.lastSeen': 'Last seen',
+      'mcp.close': 'Close',
+      'mcp.closeAll': 'Close all',
+      'mcp.disabledHint': 'Enable the server to accept local MCP clients.',
       'history.script': 'Script',
       'history.runtime': 'Runtime',
       'history.connection': 'Connection',
@@ -394,6 +426,38 @@ window.__ModuleLoader__.load({
       'section.actions': '进行中的操作',
       'section.logs': '最近活动',
       'section.globalHistory': '活动',
+      'mcp.title': 'MCP 服务器',
+      'mcp.enabled': '已启用',
+      'mcp.disabled': '未启用',
+      'mcp.enable': '启用',
+      'mcp.disable': '禁用',
+      'mcp.profile': '工具集',
+      'mcp.scope': '授权范围',
+      'mcp.profile.readonly': '只读',
+      'mcp.profile.core': '核心',
+      'mcp.profile.extended': '扩展',
+      'mcp.scope.readOnly': '只读',
+      'mcp.scope.standard': '标准',
+      'mcp.scope.admin': '管理',
+      'mcp.endpoint': '端点',
+      'mcp.token': '授权令牌',
+      'mcp.tokenSet': '已配置令牌',
+      'mcp.noToken': '未配置令牌',
+      'mcp.created': '创建于',
+      'mcp.rotate': '创建 / 轮换令牌',
+      'mcp.revoke': '撤销令牌',
+      'mcp.tokenOnce': '请立即复制此令牌；它只显示一次。',
+      'mcp.config': '客户端配置',
+      'mcp.copy': '复制',
+      'mcp.copied': '已复制',
+      'mcp.sessions': '会话',
+      'mcp.noSessions': '没有活动会话。',
+      'mcp.client': '客户端',
+      'mcp.calls': '调用',
+      'mcp.lastSeen': '最近活动',
+      'mcp.close': '关闭',
+      'mcp.closeAll': '全部关闭',
+      'mcp.disabledHint': '启用后本地 MCP 客户端才能连接。',
       'history.script': '脚本',
       'history.runtime': '运行时',
       'history.connection': '连接',
@@ -816,7 +880,9 @@ window.__ModuleLoader__.load({
 .vb-settings>.vb-order-environment{order:2}
 .vb-settings>.vb-order-defaults{order:3}
 .vb-settings>.vb-order-storage{order:4}
-.vb-settings>.vb-order-activity{order:5}
+.vb-settings>.vb-order-mcp{order:5}
+.vb-settings>.vb-order-activity{order:6}
+.vb-settings .vb-token{white-space:pre-wrap;word-break:break-all;max-height:12em;overflow:auto;margin:4px 0 8px}
 .vb-project-credit{order:6;margin-top:auto;padding:18px 0 4px;border-top:1px solid var(--dsw-alias-border-l1);text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px}
 .vb-project-credit a{color:var(--dsw-alias-brand-primary);text-decoration:none}
 .vb-project-credit a:hover{text-decoration:underline}
@@ -3159,6 +3225,8 @@ window.__ModuleLoader__.load({
         const [draft, setDraft] = React.useState(null)
         const [editing, setEditing] = React.useState(null)
         const [token, setToken] = React.useState('')
+        const [mcpToken, setMcpToken] = React.useState('')
+        const [mcpCopied, setMcpCopied] = React.useState(false)
         const [clearToken, setClearToken] = React.useState(false)
         const [diagnosis, setDiagnosis] = React.useState(null)
         const [installPrompt, setInstallPrompt] = React.useState(null)
@@ -3225,6 +3293,12 @@ window.__ModuleLoader__.load({
         const setup = state.setup || {}
         const connections = state.connections || []
         const caches = state.caches || []
+        const mcp = state.mcp || {}
+        const setMcp = async (patch) => { await invoke('mcp.configure', patch) }
+        const rotateMcp = async () => { const result = await invoke('mcp.token.rotate', {}); if (result?.token) setMcpToken(result.token) }
+        const revokeMcp = async () => { await invoke('mcp.token.revoke', {}); setMcpToken('') }
+        const closeMcpSession = async (id) => { await invoke('mcp.sessions.close', { id }) }
+        const closeAllMcp = async () => { await invoke('mcp.sessions.close', { all: true }) }
         const updateSource = (key) => (event) => setDraft({ ...draft, source: { ...draft.source, [key]: event.target.value } })
         const updateDraft = (key) => (event) => setDraft({ ...draft, [key]: event.target.value })
         const toggleAutoStart = (connectionId) => async (event) => {
@@ -4110,6 +4184,171 @@ window.__ModuleLoader__.load({
                     ),
                   )
                 : h('div', { className: 'vb-muted' }, label('caches.empty')),
+            ),
+          ),
+          h(
+            Section,
+            {
+              title: label('mcp.title'),
+              className: 'vb-order-mcp',
+              defaultOpen: false,
+              count: mcp.sessions?.length || 0,
+            },
+            h(
+              'div',
+              { className: 'vb-card' },
+              h(
+                'div',
+                { className: 'vb-row vb-between vb-wrap' },
+                h(
+                  'div',
+                  { className: 'vb-row vb-grow' },
+                  h('span', { className: 'vb-dot ' + (mcp.enabled ? 'running' : 'stopped') }),
+                  h('span', { className: 'vb-strong' }, mcp.enabled ? label('mcp.enabled') : label('mcp.disabled')),
+                  mcp.tokenSet
+                    ? h('span', { className: 'vb-chip' }, label('mcp.tokenSet'))
+                    : h('span', { className: 'vb-chip' }, label('mcp.noToken')),
+                ),
+                h(
+                  Button,
+                  { disabled: Boolean(busy), onClick: () => setMcp({ enabled: !mcp.enabled }) },
+                  mcp.enabled ? label('mcp.disable') : label('mcp.enable'),
+                ),
+              ),
+              mcp.enabled
+                ? h(
+                    'div',
+                    { className: 'vb-row vb-gap6 vb-wrap' },
+                    h(
+                      SelectField,
+                      {
+                        label: label('mcp.profile'),
+                        value: mcp.profile || 'core',
+                        disabled: Boolean(busy),
+                        onChange: (event) => setMcp({ profile: event.target.value }),
+                      },
+                      ['readonly', 'core', 'extended'].map((value) =>
+                        h('option', { value, key: value }, label('mcp.profile.' + value)),
+                      ),
+                    ),
+                    h(
+                      SelectField,
+                      {
+                        label: label('mcp.scope'),
+                        value: mcp.scope || 'readOnly',
+                        disabled: Boolean(busy),
+                        onChange: (event) => setMcp({ scope: event.target.value }),
+                      },
+                      ['readOnly', 'standard', 'admin'].map((value) =>
+                        h('option', { value, key: value }, label('mcp.scope.' + value)),
+                      ),
+                    ),
+                  )
+                : null,
+              h(
+                'div',
+                { className: 'vb-field' },
+                h('div', { className: 'vb-label' }, label('mcp.endpoint')),
+                h('div', { className: 'vb-mono vb-muted vb-ellipsis', title: mcp.endpoint || '' }, mcp.endpoint || '—'),
+              ),
+              h(
+                'div',
+                { className: 'vb-row vb-between vb-wrap' },
+                h(
+                  'div',
+                  { className: 'vb-row vb-grow' },
+                  h('span', { className: 'vb-label' }, label('mcp.token')),
+                  h(
+                    'span',
+                    { className: 'vb-muted' },
+                    mcp.tokenSet
+                      ? label('mcp.created') + ' ' + new Date(mcp.tokenCreatedAt).toLocaleString()
+                      : label('mcp.noToken'),
+                  ),
+                ),
+                h(
+                  'div',
+                  { className: 'vb-actions' },
+                  h(Button, { disabled: Boolean(busy), onClick: rotateMcp }, label('mcp.rotate')),
+                  mcp.tokenSet
+                    ? h(Button, { tone: 'danger', disabled: Boolean(busy), onClick: revokeMcp }, label('mcp.revoke'))
+                    : null,
+                ),
+              ),
+              mcpToken
+                ? h(
+                    'div',
+                    { className: 'vb-field' },
+                    h('div', { className: 'vb-label' }, label('mcp.tokenOnce')),
+                    h('pre', { className: 'vb-mono vb-token' }, mcpToken),
+                    h(
+                      'div',
+                      { className: 'vb-actions' },
+                      h(
+                        Button,
+                        {
+                          onClick: () => {
+                            navigator.clipboard?.writeText(mcpToken)
+                            setMcpCopied(true)
+                            setTimeout(() => setMcpCopied(false), 1500)
+                          },
+                        },
+                        mcpCopied ? label('mcp.copied') : label('mcp.copy'),
+                      ),
+                    ),
+                    h('div', { className: 'vb-label' }, label('mcp.config')),
+                    h(
+                      'pre',
+                      { className: 'vb-mono vb-token' },
+                      JSON.stringify(
+                        {
+                          mcpServers: {
+                            'vb-dsh': {
+                              type: 'http',
+                              url: mcp.endpoint,
+                              headers: { Authorization: 'Bearer ' + mcpToken },
+                            },
+                          },
+                        },
+                        null,
+                        2,
+                      ),
+                    ),
+                  )
+                : null,
+              h(
+                'div',
+                { className: 'vb-field' },
+                h(
+                  'div',
+                  { className: 'vb-row vb-between' },
+                  h('span', { className: 'vb-label' }, label('mcp.sessions')),
+                  mcp.sessions?.length
+                    ? h(Button, { disabled: Boolean(busy), onClick: closeAllMcp }, label('mcp.closeAll'))
+                    : null,
+                ),
+                mcp.sessions?.length
+                  ? mcp.sessions.map((session) =>
+                      h(
+                        'div',
+                        { className: 'vb-row vb-between vb-wrap', key: session.id },
+                        h(
+                          'div',
+                          { className: 'vb-row vb-grow vb-wrap' },
+                          h('span', { className: 'vb-mono vb-muted' }, session.id),
+                          h('span', { className: 'vb-strong' }, (session.client && session.client.name) || label('mcp.client')),
+                          session.client && session.client.version
+                            ? h('span', { className: 'vb-muted' }, session.client.version)
+                            : null,
+                          h('span', { className: 'vb-muted' }, label('mcp.calls') + ': ' + session.calls),
+                          h('span', { className: 'vb-muted' }, label('mcp.lastSeen') + ': ' + new Date(session.lastSeenAt).toLocaleTimeString()),
+                        ),
+                        h(Button, { disabled: Boolean(busy), onClick: () => closeMcpSession(session.id) }, label('mcp.close')),
+                      ),
+                    )
+                  : h('div', { className: 'vb-muted' }, label('mcp.noSessions')),
+              ),
+              !mcp.enabled ? h('div', { className: 'vb-muted' }, label('mcp.disabledHint')) : null,
             ),
           ),
           h(

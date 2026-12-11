@@ -13,6 +13,10 @@
         logToCiw: false
         ciwReport: true
         maxScripts: 4
+        mcp:
+          enabled: false
+          profile: core
+          scope: readOnly
         cacheDir: ''
         installSshExtra: true
         defaultRemoteScratchRoot: ''

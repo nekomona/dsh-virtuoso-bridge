@@ -32,6 +32,9 @@ is left to the user:
   the right sidebar shows which session is attached to which runtime.
 * **Agent-ready surfaces** — the whole bridge API as one tool, batched Python in
   the same venv, and CIW warnings attached to every result.
+* **MCP endpoint** — the same managed runtime as a local Streamable HTTP MCP
+  server for other agents, with token, tool profile and authorization scope,
+  plus session management in the settings page.
 
 ## The tools
 
