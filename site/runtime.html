@@ -65,6 +65,7 @@
               <li><a href="#right-panel">Runtime panel</a></li>
               <li><a href="#composer">Composer control</a></li>
               <li><a href="#endpoint">Dashboard endpoint</a></li>
+              <li><a href="#mcp-server">MCP server</a></li>
             </ol>
           </li>
           <li><a href="#isolation">Isolation</a>
@@ -184,6 +185,25 @@
         <p>Both surfaces read the same-origin endpoint <code>/__dsh/virtuoso-bridge</code> over an SSE stream. The Host registers the route through <code>ctx.inject(['webServer'])</code>, so the route still exists on a cold boot where the webserver activates after feature plugins.</p>
         <p>The browser half bootstraps <code>{ token, origin, basePath }</code> from a loopback-only <code>/bootstrap</code>. It tries the injected origin first, then the page's own origin, and retries after a 404 or a stale token. The endpoint requires the per-process token or a local same-origin request. Cross-site requests are rejected even when they arrive from <code>127.0.0.1</code>.</p>
         <div class="callout callout-warn"><span class="callout-title">Keep the loopback bind</span><p>Binding the Web server to a non-loopback address widens exposure of the whole DSH UI, not just this endpoint. Keep the default loopback bind. Reload the page after upgrading the plugin so the browser uses the current bundle.</p></div>
+
+        <h3 id="mcp-server">MCP server</h3>
+        <p>The <strong>MCP server</strong> card on the configuration page exposes the same managed runtime as a local Streamable HTTP endpoint for other agents. The endpoint is <code>http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp</code>.</p>
+        <ol>
+          <li>Open <strong>Virtuoso Bridge</strong> in the left sidebar and find <strong>MCP server</strong>.</li>
+          <li>Press <strong>Enable</strong>, then choose a tool profile (<code>readonly</code>, <code>core</code>, <code>extended</code>) and an authorization scope (<code>readOnly</code>, <code>standard</code>, <code>admin</code>).</li>
+          <li>Press <strong>Create / rotate token</strong>. Copy the token and the generated client configuration now; the token is stored hashed and shown once.</li>
+          <li>Paste the configuration into the MCP client. The <strong>Sessions</strong> list closes clients; the token buttons rotate or revoke access.</li>
+        </ol>
+        <pre><code>{
+  "mcpServers": {
+    "vb-dsh": {
+      "type": "http",
+      "url": "http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp",
+      "headers": { "Authorization": "Bearer &lt;token&gt;" }
+    }
+  }
+}</code></pre>
+        <p>A tool is listed only when both the profile and the scope allow it. The default is <code>core</code> with <code>readOnly</code>; <code>standard</code> grants code execution in the venv and CIW, and <code>admin</code> adds connection, trust, install and cache actions. The full reference is in the <a href="https://github.com/nekomona/dsh-virtuoso-bridge/blob/main/docs/mcp-server.md">MCP guide</a>.</p>
 
         <h2 id="isolation">Isolation</h2>
         <p>A runtime must not inherit what you or another bridge installation saved earlier. The plugin enforces that at the process boundary. The connection-side rules are in <a href="connections.html#credentials">Credentials and authentication</a>.</p>

@@ -65,6 +65,7 @@
               <li><a href="#right-panel">运行时面板</a></li>
               <li><a href="#composer">Composer 控件</a></li>
               <li><a href="#endpoint">Dashboard 端点</a></li>
+              <li><a href="#mcp-server">MCP 服务器</a></li>
             </ol>
           </li>
           <li><a href="#isolation">隔离</a>
@@ -184,6 +185,25 @@
         <p>两个界面都读同源端点 <code>/__dsh/virtuoso-bridge</code>，走 SSE 流。Host 通过 <code>ctx.inject(['webServer'])</code> 注册这条路由，所以即使冷启动时 webserver 晚于功能插件激活，路由依然存在。</p>
         <p>浏览器端从仅回环可读的 <code>/bootstrap</code> 取到 <code>{ token, origin, basePath }</code>。它先试注入的 origin，再试页面自己的 origin，并在 404 或 token 过期后重试。端点要求每进程 token，或本机同源请求。跨站请求即使来自 <code>127.0.0.1</code>，端点也会拒绝。</p>
         <div class="callout callout-warn"><span class="callout-title">保持回环绑定</span><p>把 Web server 绑到非回环地址，暴露的不只是这个端点，而是整个 DSH 界面。保持默认的回环绑定。升级插件后刷新页面，让浏览器用上当前 bundle。</p></div>
+
+        <h3 id="mcp-server">MCP 服务器</h3>
+        <p>配置页上的 <strong>MCP 服务器</strong> 卡片把同一个托管运行时以本地 Streamable HTTP 端点提供给其他 agent。端点为 <code>http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp</code>。</p>
+        <ol>
+          <li>在左侧栏打开 <strong>Virtuoso Bridge</strong>，找到 <strong>MCP 服务器</strong>。</li>
+          <li>按 <strong>启用</strong>，然后选择工具集（<code>readonly</code>、<code>core</code>、<code>extended</code>）和授权范围（<code>readOnly</code>、<code>standard</code>、<code>admin</code>）。</li>
+          <li>按 <strong>创建 / 轮换令牌</strong>。立即复制令牌和生成的客户端配置；服务端只保存哈希，令牌只显示一次。</li>
+          <li>把配置粘贴到 MCP 客户端。<strong>会话</strong> 列表可以关闭客户端，令牌按钮可以轮换或撤销授权。</li>
+        </ol>
+        <pre><code>{
+  "mcpServers": {
+    "vb-dsh": {
+      "type": "http",
+      "url": "http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp",
+      "headers": { "Authorization": "Bearer &lt;token&gt;" }
+    }
+  }
+}</code></pre>
+        <p>只有工具集和授权范围都允许的工具才会出现在 <code>tools/list</code> 中。默认是 <code>core</code> + <code>readOnly</code>；<code>standard</code> 允许在 venv 和 CIW 中执行代码，<code>admin</code> 还允许连接、信任、安装和缓存操作。完整说明见 <a href="https://github.com/nekomona/dsh-virtuoso-bridge/blob/main/docs/mcp-server.md">MCP 指南</a>。</p>
 
         <h2 id="isolation">隔离</h2>
         <p>运行时不能继承你或另一套 bridge 安装早先保存的内容。插件在进程边界上强制这一点。连接侧的规则见 <a href="connections.zh-CN.html#credentials">凭据与认证</a>。</p>

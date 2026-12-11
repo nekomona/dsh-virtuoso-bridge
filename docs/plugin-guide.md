@@ -429,11 +429,23 @@ Behavior:
 ### MCP server
 
 The **MCP server** section of the settings page exposes the managed runtime as
-a local Streamable HTTP MCP endpoint. Enable it, choose a tool profile and an
-authorization scope, then create a token and copy the client configuration.
-The token is shown once; rotate or revoke it from the same card. The card also
-lists active sessions and closes them. See [the MCP guide](mcp-server.md) for
-the endpoint, profiles, scopes, tools, resources and troubleshooting.
+a local Streamable HTTP MCP endpoint:
+
+1. Open **Virtuoso Bridge** and find **MCP server**.
+2. Press **Enable**, then choose a **tool profile** (`readonly`, `core`,
+   `extended`) and an **authorization scope** (`readOnly`, `standard`,
+   `admin`).
+3. Press **Create / rotate token**; copy the token and the generated client
+   configuration while they are shown (the server stores only a hash).
+4. Paste the configuration into the MCP client. The endpoint is
+   `http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp` with an
+   `Authorization: Bearer <token>` header.
+5. Use **Sessions** to close clients, and rotate or revoke the token from the
+   same card. A tool is listed only when both profile and scope allow it.
+
+The default is `core` + `readOnly`; `standard` grants code execution in the
+bridge venv and the CIW, and `admin` adds connection, trust, install and cache
+actions. See [the MCP guide](mcp-server.md) for the full reference.
 
 ### CIW diagnostics in tool results
 

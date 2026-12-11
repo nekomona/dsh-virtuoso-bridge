@@ -14,6 +14,9 @@ no second runtime to configure.
 5. Press **Create / rotate token** and copy the token and client configuration
    while they are shown. The token is stored hashed and cannot be shown again.
 
+The same card lists active sessions with **Close** and **Close all**;
+**Revoke token** invalidates the token and every session.
+
 The endpoint is:
 
 ```text
