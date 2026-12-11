@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { BridgeManager } from '../lib/manager.js'
@@ -144,4 +145,71 @@ test('a discovery helper that exits without JSON reports its exit code', { skip:
   } finally {
     await manager.dispose().catch(() => {})
   }
+})
+
+test('an automatic restart keeps the dropped-tunnel budget', async () => {
+  const manager = makeManager({
+    connection: localConnection,
+    setup: { probeVenv: async () => ({ ok: false, reason: 'still broken on purpose' }) },
+  })
+  try {
+    await manager.startRuntime('conn_local', { waitMs: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const before = manager.runtimes.get('rt_conn_local')
+    assert.equal(before?.state, 'error')
+    // Both attempts of the automatic restart are already spent.
+    before.tunnelRestarts = 2
+    // #onTunnelExit restarts with waitMs 0 and auto: true.
+    await manager.startRuntime('conn_local', { restart: true, waitMs: 0, auto: true })
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const after = manager.runtimes.get('rt_conn_local')
+    assert.notEqual(after, before, 'a restart builds a fresh runtime entry')
+    assert.equal(after?.tunnelRestarts, 2, 'the fresh entry must inherit the spent budget, not reset the limit')
+  } finally {
+    await manager.dispose().catch(() => {})
+  }
+})
+
+test('a user-requested restart clears the dropped-tunnel budget', async () => {
+  const manager = makeManager({
+    connection: localConnection,
+    setup: { probeVenv: async () => ({ ok: false, reason: 'still broken on purpose' }) },
+  })
+  try {
+    await manager.startRuntime('conn_local', { waitMs: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    manager.runtimes.get('rt_conn_local').tunnelRestarts = 2
+    await manager.startRuntime('conn_local', { restart: true, waitMs: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const after = manager.runtimes.get('rt_conn_local')
+    assert.equal(after?.tunnelRestarts, 0, 'a deliberate restart starts with a clean budget')
+  } finally {
+    await manager.dispose().catch(() => {})
+  }
+})
+
+test('the dropped-tunnel retry only skips when the endpoint is provably gone', async () => {
+  const manager = makeManager({ connection: remoteConnection })
+  const server = net.createServer()
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = server.address().port
+  try {
+    assert.equal(
+      await manager.sshEndpointReachable({ ...remoteConnection, host: '127.0.0.1', sshPort: port }, { timeoutMs: 1_000 }),
+      true,
+      'a listening endpoint is reachable',
+    )
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+  assert.equal(
+    await manager.sshEndpointReachable({ ...remoteConnection, host: '127.0.0.1', sshPort: port }, { timeoutMs: 1_000 }),
+    false,
+    'a closed port is a conclusive no',
+  )
+  // A jump host is never contacted directly, so the probe proves nothing.
+  assert.equal(await manager.sshEndpointReachable({ ...remoteConnection, jumpHost: 'bastion.example' }), undefined)
+  // A local connection has no SSH endpoint at all.
+  assert.equal(await manager.sshEndpointReachable(localConnection), undefined)
+  await manager.dispose().catch(() => {})
 })
