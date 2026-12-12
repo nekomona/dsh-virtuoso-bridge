@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import fsp from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
-import { createFakeManager, createFakeServer, createRequest, initialize, responseRecorder } from './mcp-fixtures.mjs'
-import { createTaskWatcher } from '../lib/watch/index.js'
-import { createTimerSink } from './watch-fixtures.mjs'
+import { createFakeServer, createRequest, createWatchHarness, FINISHED, initialize, responseRecorder, until } from './mcp-fixtures.mjs'
 
 const TASK_TOOLS = [
   'vb_task_submit',
@@ -18,87 +13,7 @@ const TASK_TOOLS = [
   'vb_task_sweep',
 ]
 
-const ALPHA = { id: 'conn_a', name: 'alpha', enabled: true, subInstances: [] }
-const RUNNING = '{"state":"running","summary":"3 of 8 corners"}\n'
-const FINISHED = '{"state":"finished","summary":"all 8 corners converged"}\n'
-
-/**
- * A real watcher (real ledger, real scheduler) under a fake bridge manager, so
- * the MCP surface is exercised against the same claim, lease and brief rules
- * the DSH tools use. Clocks and timers are injected; a test drives ticks.
- */
-async function createHarness({ connections = [ALPHA], probe, checker } = {}) {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'vb-mcp-tasks-'))
-  const clock = { at: 1_000_000 }
-  const sink = createTimerSink()
-  const manager = createFakeManager()
-  const base = manager.store
-  const store = {
-    snapshot: () => Object.assign(base.snapshot(), { connections: connections.map((item) => ({ ...item })) }),
-    update: (patch) => base.update(patch),
-    connection(ref) {
-      if (!ref) return undefined
-      const wanted = String(ref)
-      return connections.find((item) => item.id === wanted) ?? connections.find((item) => item.name === wanted)
-    },
-  }
-  manager.store = store
-  manager.runtimes = new Map()
-  manager.connectionRef = (ref) => {
-    if (ref) return String(ref)
-    if (connections.length === 1) return connections[0].id
-    throw new Error('connection is required')
-  }
-  manager.probeResources = async (connectionId, options) =>
-    (probe ? probe(connectionId, options) : { ok: true, metrics: { load1: 0.2 } })
-  manager.runSampleScript = async (options) => ({ state: 'succeeded', output: checker ? checker(options) : RUNNING })
-  manager.watcher = createTaskWatcher({
-    manager,
-    store,
-    dataDir: dir,
-    log: () => {},
-    now: () => clock.at,
-    setTimer: sink.setTimer,
-    clearTimer: sink.clearTimer,
-  })
-  await manager.watcher.start()
-  const { server } = createFakeServer(manager)
-
-  return {
-    clock,
-    manager,
-    server,
-    watcher: manager.watcher,
-    call(session, name, args, id = 1, signal) {
-      return server
-        .dispatch({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args || {} } }, session, 'test-key', {}, signal)
-        .then((outcome) => outcome.response)
-    },
-    request(session, id, method, params) {
-      return server.dispatch({ jsonrpc: '2.0', id, method, params }, session, 'test-key', {}).then((outcome) => outcome.response)
-    },
-    async tick() {
-      await manager.watcher.scheduler.tick()
-    },
-    async runTimers() {
-      await sink.run()
-    },
-    async dispose() {
-      server.dispose()
-      await manager.watcher.dispose()
-      await fsp.rm(dir, { recursive: true, force: true })
-    },
-  }
-}
-
-/** Yields to the event loop until a condition holds; never sleeps for a fixed time. */
-async function until(predicate, label) {
-  for (let attempt = 0; attempt < 500; attempt += 1) {
-    if (predicate()) return
-    await new Promise((resolve) => setImmediate(resolve))
-  }
-  throw new Error('timed out waiting for ' + label)
-}
+const createHarness = createWatchHarness
 
 test('the eight watch tools follow the profile and scope filters', async () => {
   const h = await createHarness()
@@ -366,6 +281,194 @@ test('every watch tool reports an unavailable watcher instead of failing the cal
       assert.equal(response.response.result.isError, true, name)
       assert.match(response.response.result.content[0].text, /the task watcher is unavailable/, name)
     }
+  } finally {
+    server.dispose()
+  }
+})
+
+test('a task-augmented submit returns a handle that follows the watch', async () => {
+  const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
+  try {
+    const init = await initialize(h.server)
+    const created = await h.request(init.session, 2, 'tools/call', {
+      name: 'vb_task_submit',
+      arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 }, required_consecutive: 1 },
+      task: { ttl: 60_000 },
+    })
+    const handle = created.result.task
+    assert.match(handle.taskId, /^task_[0-9a-f]{32}$/)
+    assert.equal(handle.status, 'working')
+    assert.equal(handle.ttl, 60_000)
+    assert.match(handle.createdAt, /^\d{4}-\d{2}-\d{2}T/)
+    assert.equal(created.result._meta['io.modelcontextprotocol/related-task'].taskId, handle.taskId)
+
+    await until(() => h.server.handles.get(handle.taskId).watchTaskId !== '', 'the submit to land')
+    const working = await h.request(init.session, 3, 'tasks/get', { taskId: handle.taskId })
+    assert.equal(working.result.status, 'working')
+    assert.match(working.result.statusMessage, /sampling/)
+
+    h.clock.at += 60_000
+    await h.tick()
+
+    const done = await h.request(init.session, 4, 'tasks/get', { taskId: handle.taskId })
+    assert.equal(done.result.status, 'completed')
+
+    const result = await h.request(init.session, 5, 'tasks/result', { taskId: handle.taskId })
+    const value = result.result
+    assert.equal(value.isError, false)
+    assert.match(value.content[0].text, /is satisfied/)
+    assert.equal(value.structuredContent.criterion, 'resource-met')
+    assert.ok(value.structuredContent.brief.briefId)
+    assert.ok(value.structuredContent.brief.leaseId)
+
+    const acked = await h.call(init.session, 'vb_task_ack', {
+      brief: value.structuredContent.brief.briefId,
+      lease: value.structuredContent.brief.leaseId,
+    })
+    assert.equal(acked.result.isError, false)
+    const stored = await h.watcher.ledger.get('conn_a', value.structuredContent.taskId)
+    assert.equal(stored.state, 'delivered')
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('tasks/result blocks until the watch satisfies the task', async () => {
+  const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
+  try {
+    const init = await initialize(h.server)
+    const created = await h.request(init.session, 2, 'tools/call', {
+      name: 'vb_task_submit',
+      arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 }, required_consecutive: 1 },
+      task: {},
+    })
+    const taskId = created.result.task.taskId
+    await until(() => h.server.handles.get(taskId).watchTaskId !== '', 'the submit to land')
+
+    const waiting = h.request(init.session, 3, 'tasks/result', { taskId })
+    await until(() => h.watcher.waiters.size === 1, 'the result to block')
+    h.clock.at += 60_000
+    await h.tick()
+
+    const response = await waiting
+    assert.equal(response.result.isError, false)
+    assert.equal(response.result.structuredContent.taskId, h.server.handles.get(taskId).watchTaskId)
+    assert.equal(h.watcher.waiters.size, 0)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('tasks/cancel stops the watch and refuses a handle that already finished', async () => {
+  const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.9 } }) })
+  try {
+    const init = await initialize(h.server)
+    const created = await h.request(init.session, 2, 'tools/call', {
+      name: 'vb_task_submit',
+      arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 0.1 } },
+      task: {},
+    })
+    const taskId = created.result.task.taskId
+    await until(() => h.server.handles.get(taskId).watchTaskId !== '', 'the submit to land')
+    const watchTaskId = h.server.handles.get(taskId).watchTaskId
+
+    const cancelled = await h.request(init.session, 3, 'tasks/cancel', { taskId })
+    assert.equal(cancelled.result.status, 'cancelled')
+    const stored = await h.watcher.ledger.get('conn_a', watchTaskId)
+    assert.equal(stored.state, 'cancelled')
+
+    const again = await h.request(init.session, 4, 'tasks/cancel', { taskId })
+    assert.equal(again.error.code, -32602)
+    assert.match(again.error.message, /already cancelled/)
+
+    const result = await h.request(init.session, 5, 'tasks/result', { taskId })
+    assert.equal(result.result.isError, true)
+    assert.match(result.result.content[0].text, /cancelled/)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('a rejected submit fails its handle and tasks/result returns the failure', async () => {
+  const h = await createHarness()
+  try {
+    const init = await initialize(h.server)
+    const created = await h.request(init.session, 2, 'tools/call', {
+      name: 'vb_task_submit',
+      arguments: { kind: 'wait_for_simulation', path: 'checker.py' },
+      task: {},
+    })
+    const taskId = created.result.task.taskId
+    await until(() => h.server.handles.get(taskId).submitError !== '', 'the submit to settle')
+
+    const status = await h.request(init.session, 3, 'tasks/get', { taskId })
+    assert.equal(status.result.status, 'failed')
+    assert.match(status.result.statusMessage, /must be absolute/)
+
+    const result = await h.request(init.session, 4, 'tasks/result', { taskId })
+    assert.equal(result.result.isError, true)
+    assert.match(result.result.content[0].text, /must be absolute/)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('a handle belongs to its token and only a capable tool may be augmented', async () => {
+  const h = await createHarness({ checker: () => FINISHED })
+  try {
+    const init = await initialize(h.server)
+    assert.deepEqual(init.response.result.capabilities.tasks, { list: {}, cancel: {}, requests: { tools: { call: {} } } })
+
+    const listed = (await h.request(init.session, 2, 'tools/list', {})).result.tools
+    assert.deepEqual(listed.find((tool) => tool.name === 'vb_task_submit').execution, { taskSupport: 'optional' })
+    assert.equal(listed.find((tool) => tool.name === 'vb_task_wait').execution, undefined)
+
+    const refused = await h.request(init.session, 3, 'tools/call', { name: 'vb_task_wait', arguments: { wait_ms: 0 }, task: {} })
+    assert.equal(refused.error.code, -32602)
+    assert.match(refused.error.message, /task-augmented/)
+
+    const created = await h.request(init.session, 4, 'tools/call', {
+      name: 'vb_task_submit',
+      arguments: { kind: 'wait_for_simulation', code: 'print(1)' },
+      task: {},
+    })
+    const taskId = created.result.task.taskId
+
+    // Another token, and an id that never existed, answer alike.
+    const foreign = await h.request(init.session, 5, 'tasks/get', { taskId }, 'other-token')
+    assert.equal(foreign.error.code, -32602)
+    assert.match(foreign.error.message, /unknown task/)
+    const missing = await h.request(init.session, 6, 'tasks/get', { taskId: 'task_missing' })
+    assert.equal(missing.error.code, -32602)
+
+    const own = await h.request(init.session, 7, 'tasks/list', {})
+    assert.deepEqual(own.result.tasks.map((task) => task.taskId), [taskId])
+    const other = await h.request(init.session, 8, 'tasks/list', {}, 'other-token')
+    assert.deepEqual(other.result.tasks, [])
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('without a watcher no task capability is advertised and tasks/* report it', async () => {
+  const { server } = createFakeServer()
+  try {
+    const init = await initialize(server)
+    assert.equal(init.response.result.capabilities.tasks, undefined)
+    const listed = (await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})).response.result.tools
+    assert.equal(listed.find((tool) => tool.name === 'vb_task_submit').execution, undefined)
+
+    const augmented = await server.dispatch(
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'vb_task_submit', arguments: { kind: 'wait_for_resource' }, task: {} } },
+      init.session,
+      'k',
+      {},
+    )
+    assert.equal(augmented.response.error.code, -32603)
+    assert.match(augmented.response.error.message, /task watcher is unavailable/)
+
+    const status = await server.dispatch({ jsonrpc: '2.0', id: 4, method: 'tasks/get', params: { taskId: 'task_x' } }, init.session, 'k', {})
+    assert.equal(status.response.error.code, -32603)
   } finally {
     server.dispose()
   }

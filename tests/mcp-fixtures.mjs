@@ -1,5 +1,10 @@
+import fsp from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { Readable } from 'node:stream'
 import { McpServer } from '../lib/mcp/server.js'
+import { createTaskWatcher } from '../lib/watch/index.js'
+import { createTimerSink } from './watch-fixtures.mjs'
 
 export function createFakeManager(overrides = {}) {
   const storeData = {
@@ -81,6 +86,7 @@ export function responseRecorder() {
     headers: {},
     body: '',
     destroyed: false,
+    writableEnded: false,
     on(event, fn) {
       const list = listeners.get(event) ?? []
       list.push(fn)
@@ -96,8 +102,14 @@ export function responseRecorder() {
       this.status = value
       this.headers = headers || {}
     },
+    write(chunk) {
+      if (this.destroyed || this.writableEnded) return false
+      this.body += String(chunk)
+      return true
+    },
     end(value) {
-      this.body = value ? String(value) : ''
+      this.writableEnded = true
+      this.body += value ? String(value) : ''
     },
   }
 }
@@ -127,4 +139,88 @@ export async function initialize(server, clientInfo = { name: 'test-client', ver
     { socket: { remoteAddress: '127.0.0.1' } },
   )
   return { response: outcome.response, session: outcome.session }
+}
+
+export const ALPHA = { id: 'conn_a', name: 'alpha', enabled: true, subInstances: [] }
+export const RUNNING = '{"state":"running","summary":"3 of 8 corners"}\n'
+export const FINISHED = '{"state":"finished","summary":"all 8 corners converged"}\n'
+
+/**
+ * A real watcher (real ledger, real scheduler) under a fake bridge manager, so
+ * the MCP surface is exercised against the same claim, lease and brief rules
+ * the DSH tools use. Clocks and timers are injected; a test drives ticks.
+ */
+export async function createWatchHarness({ connections = [ALPHA], probe, checker } = {}) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'vb-mcp-tasks-'))
+  const clock = { at: 1_000_000 }
+  const sink = createTimerSink()
+  const manager = createFakeManager()
+  const base = manager.store
+  const store = {
+    snapshot: () => Object.assign(base.snapshot(), { connections: connections.map((item) => ({ ...item })) }),
+    update: (patch) => base.update(patch),
+    connection(ref) {
+      if (!ref) return undefined
+      const wanted = String(ref)
+      return connections.find((item) => item.id === wanted) ?? connections.find((item) => item.name === wanted)
+    },
+  }
+  manager.store = store
+  manager.runtimes = new Map()
+  manager.connectionRef = (ref) => {
+    if (ref) return String(ref)
+    if (connections.length === 1) return connections[0].id
+    throw new Error('connection is required')
+  }
+  manager.probeResources = async (connectionId, options) =>
+    (probe ? probe(connectionId, options) : { ok: true, metrics: { load1: 0.2 } })
+  manager.runSampleScript = async (options) => ({ state: 'succeeded', output: checker ? checker(options) : RUNNING })
+  manager.watcher = createTaskWatcher({
+    manager,
+    store,
+    dataDir: dir,
+    log: () => {},
+    now: () => clock.at,
+    setTimer: sink.setTimer,
+    clearTimer: sink.clearTimer,
+  })
+  await manager.watcher.start()
+  const { server } = createFakeServer(manager)
+
+  return {
+    clock,
+    manager,
+    server,
+    watcher: manager.watcher,
+    call(session, name, args, id = 1, signal) {
+      return server
+        .dispatch({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args || {} } }, session, 'test-key', {}, signal)
+        .then((outcome) => outcome.response)
+    },
+    request(session, id, method, params, tokenKey = 'test-key') {
+      return server.dispatch({ jsonrpc: '2.0', id, method, params }, session, tokenKey, {}).then((outcome) => outcome.response)
+    },
+    async tick() {
+      await manager.watcher.scheduler.tick()
+    },
+    async runTimers() {
+      await sink.run()
+    },
+    async dispose() {
+      // A task-augmented submit keeps running after its request answered.
+      await Promise.allSettled([...server.handles.values()].map((handle) => handle.submitted))
+      server.dispose()
+      await manager.watcher.dispose()
+      await fsp.rm(dir, { recursive: true, force: true })
+    },
+  }
+}
+
+/** Yields to the event loop until a condition holds; never sleeps for a fixed time. */
+export async function until(predicate, label) {
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    if (predicate()) return
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  throw new Error('timed out waiting for ' + label)
 }
