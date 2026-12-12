@@ -143,6 +143,7 @@ window.__ModuleLoader__.load({
       'history.running': 'Running',
       'history.operations': 'Operations',
       'history.code': 'Code',
+      'history.input': 'Input',
       'history.result': 'Result',
       'history.details': 'Details',
       'history.loading': 'Loading…',
@@ -529,6 +530,7 @@ window.__ModuleLoader__.load({
       'history.running': '运行中',
       'history.operations': '操作',
       'history.code': '代码',
+      'history.input': '输入',
       'history.result': '结果',
       'history.details': '详情',
       'history.loading': '加载中…',
@@ -2570,6 +2572,11 @@ window.__ModuleLoader__.load({
         return 'history.operation'
       }
 
+      function historyText(value) {
+        if (value === undefined || value === null || value === '') return undefined
+        return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+      }
+
       function HistoryItem(props) {
         const { item, invoke } = props
         const [open, setOpen] = React.useState(false)
@@ -2599,13 +2606,26 @@ window.__ModuleLoader__.load({
           ? job.result !== undefined
             ? job.result
             : job.error || job.errorOutput || job.output
-          : item.detail
-        const resultContent = resultValue === undefined || resultValue === null || resultValue === ''
-          ? undefined
-          : typeof resultValue === 'string'
-            ? resultValue
-            : JSON.stringify(resultValue, null, 2)
+          : item.output ?? item.detail
+        const resultContent = historyText(resultValue)
+        // A call that carries code shows it as code; everything else shows what
+        // it was asked to do.
+        const inputContent = code ? undefined : historyText(item.input)
         const state = item.state || 'succeeded'
+        const section = (labelKey, content, emptyKey, dataState) =>
+          h(
+            'div',
+            { className: 'vb-history-section' },
+            h('div', { className: 'vb-history-section-label' }, label(labelKey)),
+            content
+              ? h('pre', { className: 'vb-history-code', 'data-state': dataState }, h('code', null, content))
+              : h(
+                  'div',
+                  { className: 'vb-history-empty' },
+                  loading ? label('history.loading') : running ? label('history.running') : label(emptyKey),
+                ),
+          )
+        const resultSection = () => section('history.result', resultContent, 'history.noResult', state === 'ok' ? undefined : state)
         return h(
           'div',
           { className: 'vb-history-item' },
@@ -2627,30 +2647,14 @@ window.__ModuleLoader__.load({
             ? h(
                 'div',
                 { className: 'vb-history-body' },
-                isScript
-                  ? h(
+                isScript || code
+                  ? h(React.Fragment, null, section('history.code', code, 'history.noContent'), resultSection())
+                  : h(
                       React.Fragment,
                       null,
-                      h(
-                        'div',
-                        { className: 'vb-history-section' },
-                        h('div', { className: 'vb-history-section-label' }, label('history.code')),
-                        code
-                          ? h('pre', { className: 'vb-history-code' }, h('code', null, code))
-                          : h('div', { className: 'vb-history-empty' }, loading ? label('history.loading') : label('history.noContent')),
-                      ),
-                      h(
-                        'div',
-                        { className: 'vb-history-section' },
-                        h('div', { className: 'vb-history-section-label' }, label('history.result')),
-                        resultContent
-                          ? h('pre', { className: 'vb-history-code', 'data-state': state === 'ok' ? undefined : state }, h('code', null, resultContent))
-                          : h('div', { className: 'vb-history-empty' }, loading ? label('history.loading') : running ? label('history.running') : label('history.noResult')),
-                      ),
-                    )
-                  : resultContent
-                    ? h('pre', { className: 'vb-history-code', 'data-state': state === 'ok' ? undefined : state }, h('code', null, resultContent))
-                    : h('div', { className: 'vb-history-empty' }, loading ? label('history.loading') : running ? label('history.running') : label('history.noContent')),
+                      inputContent ? section('history.input', inputContent, 'history.noContent') : null,
+                      resultSection(),
+                    ),
               )
             : null,
         )
@@ -2687,8 +2691,12 @@ window.__ModuleLoader__.load({
           .filter((action) => action.state !== 'running')
           .sort((left, right) => (right.finishedAt ?? right.startedAt) - (left.finishedAt ?? left.startedAt))
           .slice(0, 20)
+        // A label outlives the action it names only when that action left the
+        // list; while the action itself is shown, it is the entry.
+        const listedActionIds = new Set([...running, ...completed].map((action) => String(action.id)))
         const apiHistory = (agent.labels ?? [])
           .filter((entry) => !/^(script:|runtime\.|connection\.|setup\.|shell\.)/.test(String(entry.label || '')))
+          .filter((entry) => !entry.actionId || !listedActionIds.has(String(entry.actionId)))
           .slice(0, 8)
           .map((entry, index) => ({
             id: `api:${agentId}:${entry.time}:${index}`,
