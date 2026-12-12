@@ -241,6 +241,8 @@ test('a token is named by its owner, else by the first harness that connected, e
   const fallback = rowOf(connected, quiet.id)
   assert.equal(fallback.displayName, fallback.keyHint)
   assert.equal(fallback.displayName.length, 4)
+  // The panel shows that key with its middle replaced by dots, never the secret.
+  assert.equal(fallback.masked, fallback.masked.slice(0, 4) + '........' + fallback.keyHint)
 
   // An explicit name wins, and the live sessions follow it.
   await server.admin('mcp.token.configure', { id: harness.id, name: 'ci' })

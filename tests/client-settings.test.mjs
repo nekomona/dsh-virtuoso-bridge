@@ -1,7 +1,8 @@
 /**
  * The configuration panel switches: the task watcher switch applies live
  * through the task.watcher action, the parity switch configures the MCP
- * server, and every session row shows the delivery mode initialize detected.
+ * server, and the issued tokens are one compact line each under shared
+ * headers, with the sessions they opened folded out underneath.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -13,7 +14,6 @@ const ROTATED = 'tok_test'
 
 /** A stable path segment: a component's source would make every path unreadable. */
 const nameOf = (type) => (typeof type === 'function' ? type.name || 'component' : String(type))
-const parentOf = (path) => path.slice(0, path.lastIndexOf('/'))
 
 function createDocumentStub() {
   const head = { children: new Set() }
@@ -110,7 +110,7 @@ function createRenderer() {
       return
     }
     out.types.push(node.type)
-    if (node.type === 'pre') out.pres.push({ path, text: textOf(node) })
+    out.elements.push({ path, type: node.type, props: node.props ?? {}, text: textOf(node) })
     if (typeof node.props?.onClick === 'function') {
       out.buttons.push({ path, text: textOf(node), onClick: node.props.onClick, disabled: node.props.disabled })
     }
@@ -126,10 +126,6 @@ function createRenderer() {
           onChange: input.props.onChange,
         })
       }
-      const control = children.find((child) => child?.type === 'input' || child?.type === 'select')
-      if (control && !input) {
-        out.fields.push({ path, text: textOf(node), control: control.type, props: control.props })
-      }
     }
     ;(node.children ?? []).forEach((child, index) => walk(child, out, `${path}/${nameOf(node.type)}[${index}]`))
   }
@@ -138,7 +134,7 @@ function createRenderer() {
     react,
     cleanups,
     render(component, props) {
-      const out = { words: [], types: [], buttons: [], checks: [], fields: [], pres: [] }
+      const out = { words: [], types: [], buttons: [], checks: [], elements: [] }
       walk(component(props), out, 'panel')
       return {
         text: out.words.join('\n'),
@@ -146,8 +142,7 @@ function createRenderer() {
         types: out.types,
         buttons: out.buttons,
         checks: out.checks,
-        fields: out.fields,
-        pres: out.pres,
+        elements: out.elements,
       }
     },
   }
@@ -228,6 +223,7 @@ function createState(overrides = {}) {
           name: 'reviewer',
           displayName: 'reviewer',
           keyHint: '9f2c',
+          masked: '9f2c........ab12',
           profile: 'core',
           scope: 'readOnly',
           createdAt: NOW - 60_000,
@@ -241,6 +237,7 @@ function createState(overrides = {}) {
           name: '',
           displayName: 'qoder',
           keyHint: 'ab12',
+          masked: 'cd34........ab12',
           profile: 'extended',
           scope: 'admin',
           createdAt: NOW - 30_000,
@@ -297,6 +294,18 @@ async function createHarness(stateOverrides = {}) {
       const call = JSON.parse(options.body)
       calls.push(call)
       if (call.action === 'mcp.token.create') {
+        state.mcp.tokens.push({
+          id: 'tok_new',
+          name: '',
+          displayName: 'ew12',
+          keyHint: 'ew12',
+          masked: 'ew12........ew12',
+          profile: 'extended',
+          scope: 'admin',
+          createdAt: NOW,
+          lastUsedAt: 0,
+          sessions: [],
+        })
         return { ok: true, status: 200, json: async () => ({ ok: true, result: { id: 'tok_new', token: ROTATED } }) }
       }
     }
@@ -399,53 +408,115 @@ test('the parity switch configures the MCP server', async () => {
   }
 })
 
-test('a session row under its token shows the delivery mode initialize detected', async () => {
+test('every issued token is one line under shared headers', async () => {
   const h = await createHarness()
   try {
     const rendered = await h.open('MCP server')
-    assert.ok(rendered.words.includes('Delivery: task handles'), rendered.text)
-    // The session is identified the way the sidebar identifies it.
-    assert.ok(rendered.words.includes('reviewer_sess_a'), rendered.text)
+    // The headers are written once for the whole list, not once per token.
+    for (const header of ['Name', 'Toolset', 'Access', 'Token']) {
+      assert.equal(rendered.words.filter((word) => word === header).length, 1, rendered.text)
+    }
+    assert.equal(rendered.text.includes('Tool profile'), false, 'a token line carries no label of its own')
+    assert.ok(rendered.words.includes('reviewer'), rendered.text)
+    // A token without a name is shown under the name it falls back to.
+    assert.ok(rendered.words.includes('qoder'), rendered.text)
+    // The token is shown with its middle replaced by dots.
+    assert.ok(rendered.words.includes('9f2c........ab12'), rendered.text)
+
+    const at = (predicate) => rendered.elements.findIndex((element) => predicate(element))
+    const name = at((element) => typeof element.props.onDoubleClick === 'function' && element.text.includes('reviewer'))
+    const toolset = at((element) => element.type === 'select' && element.props.value === 'core')
+    const access = at((element) => element.type === 'select' && element.props.value === 'readOnly')
+    const token = at((element) => element.text === '9f2c........ab12')
+    const copy = at((element) => element.text === 'Copy')
+    const json = at((element) => element.text === 'Copy JSON')
+    const invalidate = at((element) => element.text === 'Invalidate')
+    assert.ok(
+      name >= 0 && toolset > name && access > toolset && token > access && copy > token && json > copy && invalidate > json,
+      rendered.text,
+    )
   } finally {
     await h.dispose()
   }
 })
 
-test('every issued token carries its own name, accessibility and sessions', async () => {
+test('a token name is edited in place, and Enter finishes the edit', async () => {
+  const h = await createHarness()
+  try {
+    let rendered = await h.open('MCP server')
+    // The button a hover reveals enters the same mode as a double click.
+    const edit = rendered.buttons.find((button) => button.text === 'Edit')
+    assert.ok(edit, rendered.text)
+    edit.onClick()
+    rendered = await h.draw()
+    const input = rendered.elements.find((element) => element.type === 'input' && element.props.defaultValue === 'reviewer')
+    assert.ok(input, rendered.text)
+    input.props.onKeyDown({ key: 'Enter', target: { value: 'ci' } })
+    await settle()
+    assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_a', name: 'ci' } })
+  } finally {
+    await h.dispose()
+  }
+
+  const doubled = await createHarness()
+  try {
+    let rendered = await doubled.open('MCP server')
+    const cell = rendered.elements.find(
+      (element) => typeof element.props.onDoubleClick === 'function' && element.text.includes('reviewer'),
+    )
+    assert.ok(cell, rendered.text)
+    cell.props.onDoubleClick()
+    rendered = await doubled.draw()
+    const input = rendered.elements.find((element) => element.type === 'input' && element.props.defaultValue === 'reviewer')
+    assert.ok(input, rendered.text)
+    // The edited cell swapped its button for the input; the other token keeps its own.
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Edit').length, 1, rendered.text)
+  } finally {
+    await doubled.dispose()
+  }
+})
+
+test('each token carries its own toolset and access, and can be invalidated', async () => {
   const h = await createHarness()
   try {
     const rendered = await h.open('MCP server')
-    assert.ok(rendered.words.includes('reviewer'), rendered.text)
-    // A token without a name is shown under the name it falls back to.
-    assert.ok(rendered.words.includes('qoder'), rendered.text)
-    assert.ok(rendered.words.includes('…9f2c'), rendered.text)
-    assert.ok(rendered.words.includes('No active sessions.'), rendered.text)
-
-    const nameField = rendered.fields.find((field) => field.props.defaultValue === 'reviewer')
-    assert.ok(nameField, rendered.text)
-    assert.equal(nameField.props.placeholder, 'reviewer')
-    nameField.props.onBlur({ target: { value: 'ci' } })
-    await settle()
-    assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_a', name: 'ci' } })
-
-    // The server-wide defaults and each token have their own selects; this one is the token's.
-    const profile = rendered.fields.find((field) => field.control === 'select' && field.props.value === 'core')
-    assert.ok(profile, rendered.text)
-    profile.props.onChange({ target: { value: 'extended' } })
+    const toolset = rendered.elements.find((element) => element.type === 'select' && element.props.value === 'core')
+    assert.ok(toolset, rendered.text)
+    toolset.props.onChange({ target: { value: 'extended' } })
     await settle()
     assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_a', profile: 'extended' } })
 
-    const scope = rendered.fields.find((field) => field.control === 'select' && field.props.value === 'readOnly')
-    assert.ok(scope, rendered.text)
-    scope.props.onChange({ target: { value: 'standard' } })
+    const access = rendered.elements.find((element) => element.type === 'select' && element.props.value === 'readOnly')
+    assert.ok(access, rendered.text)
+    access.props.onChange({ target: { value: 'standard' } })
     await settle()
     assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_a', scope: 'standard' } })
 
-    const revokes = rendered.buttons.filter((button) => button.text === 'Revoke')
-    assert.equal(revokes.length, 2, rendered.text)
-    revokes.at(-1).onClick()
+    const invalidates = rendered.buttons.filter((button) => button.text === 'Invalidate')
+    assert.equal(invalidates.length, 2, rendered.text)
+    invalidates.at(-1).onClick()
     await settle()
     assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.revoke', payload: { id: 'tok_b' } })
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('the sessions of a token fold out under it', async () => {
+  const h = await createHarness()
+  try {
+    let rendered = await h.open('MCP server')
+    // Only the token that opened a session carries the line, and it starts folded.
+    const folds = rendered.buttons.filter((button) => button.text.includes('Activities'))
+    assert.equal(folds.length, 1, rendered.text)
+    assert.ok(rendered.words.includes('Activities (1)'), rendered.text)
+    assert.equal(rendered.words.includes('reviewer_sess_a'), false, rendered.text)
+
+    folds[0].onClick()
+    rendered = await h.draw()
+    // The session is identified the way the sidebar identifies it.
+    assert.ok(rendered.words.includes('reviewer_sess_a'), rendered.text)
+    assert.ok(rendered.words.includes('Delivery: task handles'), rendered.text)
 
     const closes = rendered.buttons.filter((button) => button.text === 'Close')
     assert.equal(closes.length, 1, rendered.text)
@@ -471,13 +542,13 @@ test('with no token issued the list says so and issuing one shows it once', asyn
     assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.create', payload: {} })
 
     rendered = await h.draw()
-    assert.ok(rendered.pres.some((pre) => pre.text === ROTATED), rendered.text)
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Invalidate').length, 1, rendered.text)
   } finally {
     await h.dispose()
   }
 })
 
-test('the token copy sits beside the token and the JSON copy under the configuration', async () => {
+test('a token line copies its secret and its client configuration', async () => {
   const clipboard = []
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   Object.defineProperty(globalThis, 'navigator', {
@@ -490,24 +561,28 @@ test('the token copy sits beside the token and the JSON copy under the configura
     const issue = rendered.buttons.find((button) => button.text.includes('Issue token'))
     assert.ok(issue, rendered.text)
     issue.onClick()
+    await settle()
     rendered = await h.draw()
 
-    const token = rendered.pres.find((pre) => pre.text === ROTATED)
-    assert.ok(token, rendered.text)
-    const copy = rendered.buttons.find((button) => button.text === 'Copy')
-    assert.ok(copy, rendered.text)
-    assert.equal(parentOf(copy.path), parentOf(token.path), 'the token copy shares the token row')
+    // The secret is never written out; only the copy button carries it.
+    assert.equal(rendered.text.includes(ROTATED), false, rendered.text)
+    assert.ok(rendered.words.includes('A token secret is shown only once, when it is issued.'), rendered.text)
 
-    const config = rendered.pres.find((pre) => pre.text.includes('"mcpServers"'))
-    assert.ok(config, rendered.text)
-    const copyJson = rendered.buttons.find((button) => button.text === 'Copy JSON')
-    assert.ok(copyJson, rendered.text)
-    assert.ok(parentOf(copyJson.path).startsWith(parentOf(config.path)), 'the JSON copy belongs to the configuration field')
-    assert.ok(rendered.words.indexOf('Copy JSON') > rendered.words.indexOf(config.text), 'the JSON copy sits below the configuration')
+    const copies = rendered.buttons.filter((button) => button.text === 'Copy')
+    assert.equal(copies.length, 3, rendered.text)
+    // Only the token this page just issued still has a secret to copy.
+    assert.equal(copies[0].disabled, true)
+    assert.equal(copies.at(-1).disabled, false)
 
-    copy.onClick()
-    copyJson.onClick()
-    assert.deepEqual(clipboard, [ROTATED, config.text])
+    const jsons = rendered.buttons.filter((button) => button.text === 'Copy JSON')
+    copies.at(-1).onClick()
+    jsons.at(-1).onClick()
+    jsons[0].onClick()
+    assert.equal(clipboard[0], ROTATED)
+    assert.ok(clipboard[1].includes('"mcpServers"'), clipboard[1])
+    assert.ok(clipboard[1].includes('Bearer ' + ROTATED), clipboard[1])
+    // A token whose secret is gone still yields the configuration, to be filled in.
+    assert.ok(clipboard[2].includes('Bearer <token>'), clipboard[2])
   } finally {
     await h.dispose()
     if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator)

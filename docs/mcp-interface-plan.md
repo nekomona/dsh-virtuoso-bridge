@@ -57,13 +57,13 @@ Implemented on 2026-12-12:
   `text/event-stream` stream pushes `notifications/tasks/status` for the
   handles of the calling token.
 * **Settings panel** — the **MCP server** card enables the endpoint, sets the default
-  profile and scope, and ends with the **Issued tokens** list: one row per access
-  token with its name, its own profile and scope, and the sessions that token
-  opened. Each token is issued, renamed, re-scoped and revoked on its own row, and
-  the one-time client configuration is shown when a token is issued. Two switches
-  sit beside it: **Task watcher** turns the whole watch feature off and on live,
-  and **Also offer the stock MCP tool names** hides the ten verbs that only mirror
-  the upstream tool list.
+  profile and scope, and ends with the **Issued tokens** grid: one line per access
+  token under shared headers, with its name, its own toolset and access, the token
+  with its middle replaced by dots, and **Copy** / **Copy JSON** / **Invalidate**.
+  A token that opened a session carries an indented **Activities** line that folds
+  out those sessions. Two switches sit beside it: **Task watcher** turns the whole
+  watch feature off and on live, and **Also offer the stock MCP tool names** hides
+  the ten verbs that only mirror the upstream tool list.
 * **One delivery method per session** — `initialize` detects it (task handles for
   a `2025-11-25` client that declares `capabilities.tasks`, a long-poll otherwise,
   or the `mcp.delivery` override) and the session is offered only that method's
@@ -98,16 +98,17 @@ Implemented on 2026-12-12:
 2. Press **Enable**, then choose the default tool profile (`readonly`, `core`,
    `extended`) and the default authorization scope (`readOnly`, `standard`,
    `admin`); a newly issued token inherits both.
-3. Press **Issue token**; copy the token and the generated client
-   configuration while they are shown. The token is stored hashed and cannot be
-   shown again.
+3. Press **Issue token**; the new line can copy the token and the generated
+   client configuration while this page holds them. The token is stored hashed
+   and cannot be shown again.
 4. Paste the configuration into the MCP client. The endpoint is
    `http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp` with an
    `Authorization: Bearer <token>` header.
-5. In the **Issued tokens** list, name each token and give it its own profile
-   and scope; the sessions it opened are listed under it with a **Close** button,
-   and **Revoke** drops that token and its sessions. A tool is listed only when
-   both the profile and the scope of the calling token allow it.
+5. In the **Issued tokens** grid, name each token and give it its own toolset and
+   access; the sessions it opened fold out under an indented **Activities** line,
+   each with a **Close** button, and **Invalidate** drops that token and its
+   sessions. A tool is listed only when both the profile and the scope of the
+   calling token allow it.
 
 The default is `core` + `readOnly`. `standard` grants code execution in the
 bridge venv and the CIW; `admin` adds connection, trust, install and cache

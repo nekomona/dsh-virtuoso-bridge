@@ -88,8 +88,6 @@ window.__ModuleLoader__.load({
       'mcp.disabled': 'Disabled',
       'mcp.enable': 'Enable',
       'mcp.disable': 'Disable',
-      'mcp.profile': 'Tool profile',
-      'mcp.scope': 'Authorization scope',
       'mcp.defaultProfile': 'Default tool profile',
       'mcp.defaultScope': 'Default authorization scope',
       'mcp.defaultsHint': 'A newly issued token inherits this profile and scope; every token then carries its own.',
@@ -101,22 +99,24 @@ window.__ModuleLoader__.load({
       'mcp.scope.admin': 'Admin',
       'mcp.endpoint': 'Endpoint',
       'mcp.tokens': 'Issued tokens',
-      'mcp.tokensHint': 'Each token has its own name and accessibility, and lists the sessions it opened.',
+      'mcp.tokensHint': 'One line per token, with its own name, toolset and access; the sessions it opened fold out underneath.',
       'mcp.noTokens': 'No token issued yet.',
       'mcp.tokenCreate': 'Issue token',
       'mcp.tokenName': 'Name',
+      'mcp.tokenToolset': 'Toolset',
+      'mcp.tokenAccess': 'Access',
+      'mcp.tokenColumn': 'Token',
       'mcp.tokenLastUsed': 'Last used',
       'mcp.tokenSet': 'Token configured',
       'mcp.noToken': 'No token configured',
       'mcp.created': 'Created',
-      'mcp.revoke': 'Revoke',
-      'mcp.tokenOnce': 'Copy this token now; it is shown only once.',
-      'mcp.config': 'Client configuration',
+      'mcp.edit': 'Edit',
+      'mcp.invalidate': 'Invalidate',
+      'mcp.tokenOnce': 'A token secret is shown only once, when it is issued.',
       'mcp.copy': 'Copy',
       'mcp.copyJson': 'Copy JSON',
       'mcp.copied': 'Copied',
-      'mcp.sessions': 'Sessions',
-      'mcp.noSessions': 'No active sessions.',
+      'mcp.activities': 'Activities',
       'mcp.client': 'Client',
       'mcp.calls': 'Calls',
       'mcp.lastSeen': 'Last seen',
@@ -474,8 +474,6 @@ window.__ModuleLoader__.load({
       'mcp.disabled': '未启用',
       'mcp.enable': '启用',
       'mcp.disable': '禁用',
-      'mcp.profile': '工具集',
-      'mcp.scope': '授权范围',
       'mcp.defaultProfile': '默认工具集',
       'mcp.defaultScope': '默认授权范围',
       'mcp.defaultsHint': '新签发的令牌继承此工具集与授权范围；每个令牌随后各自独立。',
@@ -487,22 +485,24 @@ window.__ModuleLoader__.load({
       'mcp.scope.admin': '管理',
       'mcp.endpoint': '端点',
       'mcp.tokens': '已签发令牌',
-      'mcp.tokensHint': '每个令牌都有自己的名称与可访问范围，并列出由它建立的会话。',
+      'mcp.tokensHint': '每行一个令牌，拥有各自的名称、工具集与访问范围；它建立的会话折叠在下方。',
       'mcp.noTokens': '尚未签发令牌。',
       'mcp.tokenCreate': '签发令牌',
       'mcp.tokenName': '名称',
+      'mcp.tokenToolset': '工具集',
+      'mcp.tokenAccess': '访问范围',
+      'mcp.tokenColumn': '令牌',
       'mcp.tokenLastUsed': '最近使用',
       'mcp.tokenSet': '已配置令牌',
       'mcp.noToken': '未配置令牌',
       'mcp.created': '创建于',
-      'mcp.revoke': '撤销',
-      'mcp.tokenOnce': '请立即复制此令牌；它只显示一次。',
-      'mcp.config': '客户端配置',
+      'mcp.edit': '编辑',
+      'mcp.invalidate': '作废',
+      'mcp.tokenOnce': '令牌密钥只在签发时显示一次。',
       'mcp.copy': '复制',
       'mcp.copyJson': '复制 JSON',
       'mcp.copied': '已复制',
-      'mcp.sessions': '会话',
-      'mcp.noSessions': '没有活动会话。',
+      'mcp.activities': '活动',
       'mcp.client': '客户端',
       'mcp.calls': '调用',
       'mcp.lastSeen': '最近活动',
@@ -969,7 +969,16 @@ window.__ModuleLoader__.load({
 .vb-settings>.vb-order-watcher{order:5}
 .vb-settings>.vb-order-mcp{order:6}
 .vb-settings>.vb-order-activity{order:7}
-.vb-settings .vb-token{white-space:pre-wrap;word-break:break-all;max-height:12em;overflow:auto;margin:4px 0 8px}
+.vb-token-grid{display:grid;grid-template-columns:minmax(96px,1.3fr) minmax(92px,1fr) minmax(92px,1fr) minmax(108px,1.1fr) auto auto auto;gap:6px 8px;align-items:center;min-width:0;overflow-x:auto}
+.vb-token-grid .vb-input{min-height:26px;padding:3px 6px}
+.vb-token-name{display:flex;align-items:center;gap:6px;min-width:0}
+.vb-token-name .vb-token-edit{opacity:0;transition:opacity var(--vb-dur) var(--vb-ease)}
+.vb-token-name:hover .vb-token-edit,.vb-token-name:focus-within .vb-token-edit{opacity:1}
+.vb-token-activity{grid-column:1/-1;min-width:0;margin:0 0 2px 16px;padding-left:8px;border-left:1px solid var(--dsw-alias-border-l1)}
+.vb-token-activity-head{display:flex;align-items:center;gap:6px;width:100%;min-width:0;padding:2px 0;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;text-align:left;cursor:pointer}
+.vb-token-activity-head:hover{color:var(--dsw-alias-label-primary)}
+.vb-token-activity-head:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px;border-radius:4px}
+.vb-token-activity-body{display:flex;flex-direction:column;gap:4px;padding:2px 0 4px}
 .vb-project-credit{order:8;margin-top:auto;padding:18px 0 4px;border-top:1px solid var(--dsw-alias-border-l1);text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px}
 .vb-project-credit a{color:var(--dsw-alias-brand-primary);text-decoration:none}
 .vb-project-credit a:hover{text-decoration:underline}
@@ -3148,6 +3157,86 @@ window.__ModuleLoader__.load({
         )
       }
 
+      /** A token name that becomes an input on a double click, or through the button a hover reveals. */
+      function TokenNameCell(props) {
+        const { issued, busy, onRename } = props
+        const [editing, setEditing] = React.useState(false)
+        const commit = (event) => {
+          if (!editing) return
+          setEditing(false)
+          onRename(event.target.value)
+        }
+        if (editing) {
+          return h('input', {
+            className: 'vb-input',
+            defaultValue: issued.name || '',
+            placeholder: issued.displayName || '',
+            autoFocus: true,
+            disabled: Boolean(busy),
+            onKeyDown: (event) => {
+              if (event.key === 'Enter') commit(event)
+            },
+            onBlur: commit,
+          })
+        }
+        return h(
+          'div',
+          { className: 'vb-token-name', title: props.title, onDoubleClick: () => setEditing(true) },
+          h('span', { className: 'vb-strong vb-ellipsis' }, issued.displayName || issued.id),
+          h(
+            'button',
+            { type: 'button', className: 'vb-btn vb-token-edit', title: label('mcp.edit'), onClick: () => setEditing(true) },
+            label('mcp.edit'),
+          ),
+        )
+      }
+
+      /** The sessions a token opened, folded away so that a token stays one line. */
+      function TokenActivities(props) {
+        const { sessions, busy, onClose } = props
+        const [open, setOpen] = React.useState(false)
+        return h(
+          'div',
+          { className: 'vb-token-activity' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'vb-token-activity-head',
+              'aria-expanded': open,
+              onClick: () => setOpen((value) => !value),
+            },
+            h('span', { className: 'vb-history-chevron', 'aria-hidden': true }, open ? '▾' : '▸'),
+            h('span', null, `${label('mcp.activities')} (${sessions.length})`),
+          ),
+          open
+            ? h(
+                'div',
+                { className: 'vb-token-activity-body' },
+                sessions.map((session) =>
+                  h(
+                    'div',
+                    { className: 'vb-row vb-between vb-wrap', key: session.id },
+                    h(
+                      'div',
+                      { className: 'vb-row vb-grow vb-wrap' },
+                      h('span', { className: 'vb-mono vb-muted' }, session.label || session.id),
+                      h('span', { className: 'vb-strong' }, (session.client && session.client.name) || label('mcp.client')),
+                      session.client && session.client.version ? h('span', { className: 'vb-muted' }, session.client.version) : null,
+                      h('span', { className: 'vb-muted' }, label('mcp.calls') + ': ' + session.calls),
+                      h('span', { className: 'vb-muted' }, label('mcp.lastSeen') + ': ' + new Date(session.lastSeenAt).toLocaleTimeString()),
+                      session.delivery
+                        ? h('span', { className: 'vb-chip' }, label('mcp.delivery') + ': ' + label('mcp.delivery.' + session.delivery))
+                        : null,
+                    ),
+                    h(Button, { disabled: Boolean(busy), onClick: () => onClose(session.id) }, label('mcp.close')),
+                  ),
+                ),
+              )
+            : null,
+        )
+      }
+
       function InstanceList(props) {
         const rows = props.rows || []
         if (props.loading) return h('div', { className: 'vb-muted' }, label('instances.loading'))
@@ -3483,9 +3572,8 @@ window.__ModuleLoader__.load({
         const [draft, setDraft] = React.useState(null)
         const [editing, setEditing] = React.useState(null)
         const [token, setToken] = React.useState('')
-        const [mcpToken, setMcpToken] = React.useState('')
-        const [mcpCopied, setMcpCopied] = React.useState(false)
-        const [mcpJsonCopied, setMcpJsonCopied] = React.useState(false)
+        const [mcpIssued, setMcpIssued] = React.useState(null)
+        const [mcpCopied, setMcpCopied] = React.useState('')
         const [clearToken, setClearToken] = React.useState(false)
         const [diagnosis, setDiagnosis] = React.useState(null)
         const [installPrompt, setInstallPrompt] = React.useState(null)
@@ -3555,43 +3643,35 @@ window.__ModuleLoader__.load({
         const mcp = state.mcp || {}
         const mcpTokens = mcp.tokens || []
         const setMcp = async (patch) => { await invoke('mcp.configure', patch) }
-        const createMcpToken = async () => { const result = await invoke('mcp.token.create', {}); if (result?.token) setMcpToken(result.token) }
+        const createMcpToken = async () => {
+          const result = await invoke('mcp.token.create', {})
+          if (result?.token) setMcpIssued({ id: result.id, token: result.token })
+        }
         const configureMcpToken = async (id, patch) => { await invoke('mcp.token.configure', { id, ...patch }) }
-        const revokeMcpToken = async (id) => { await invoke('mcp.token.revoke', { id }); setMcpToken('') }
+        const revokeMcpToken = async (id) => {
+          await invoke('mcp.token.revoke', { id })
+          setMcpIssued((current) => (current && current.id === id ? null : current))
+        }
         const closeMcpSession = async (id) => { await invoke('mcp.sessions.close', { id }) }
-        const mcpSessionRow = (session) =>
-          h(
-            'div',
-            { className: 'vb-row vb-between vb-wrap', key: session.id },
-            h(
-              'div',
-              { className: 'vb-row vb-grow vb-wrap' },
-              h('span', { className: 'vb-mono vb-muted' }, session.label || session.id),
-              h('span', { className: 'vb-strong' }, (session.client && session.client.name) || label('mcp.client')),
-              session.client && session.client.version ? h('span', { className: 'vb-muted' }, session.client.version) : null,
-              h('span', { className: 'vb-muted' }, label('mcp.calls') + ': ' + session.calls),
-              h('span', { className: 'vb-muted' }, label('mcp.lastSeen') + ': ' + new Date(session.lastSeenAt).toLocaleTimeString()),
-              session.delivery
-                ? h('span', { className: 'vb-chip' }, label('mcp.delivery') + ': ' + label('mcp.delivery.' + session.delivery))
-                : null,
-            ),
-            h(Button, { disabled: Boolean(busy), onClick: () => closeMcpSession(session.id) }, label('mcp.close')),
-          )
-        const mcpConfig = mcpToken
-          ? JSON.stringify(
-              {
-                mcpServers: {
-                  'vbridge-dsh': {
-                    type: 'http',
-                    url: mcp.endpoint,
-                    headers: { Authorization: 'Bearer ' + mcpToken },
-                  },
+        const mcpConfigFor = (secret) =>
+          JSON.stringify(
+            {
+              mcpServers: {
+                'vbridge-dsh': {
+                  type: 'http',
+                  url: mcp.endpoint,
+                  headers: { Authorization: 'Bearer ' + (secret || '<token>') },
                 },
               },
-              null,
-              2,
-            )
-          : ''
+            },
+            null,
+            2,
+          )
+        const copyMcp = (key, text) => {
+          navigator.clipboard?.writeText(text)
+          setMcpCopied(key)
+          setTimeout(() => setMcpCopied((current) => (current === key ? '' : current)), 1500)
+        }
         const updateSource = (key) => (event) => setDraft({ ...draft, source: { ...draft.source, [key]: event.target.value } })
         const updateDraft = (key) => (event) => setDraft({ ...draft, [key]: event.target.value })
         const toggleAutoStart = (connectionId) => async (event) => {
@@ -4601,80 +4681,37 @@ window.__ModuleLoader__.load({
                   h(Button, { disabled: Boolean(busy), onClick: createMcpToken }, label('mcp.tokenCreate')),
                 ),
                 h('div', { className: 'vb-muted' }, label('mcp.tokensHint')),
-                mcpToken
+                mcpIssued ? h('div', { className: 'vb-muted' }, label('mcp.tokenOnce')) : null,
+                mcpTokens.length
                   ? h(
                       'div',
-                      { className: 'vb-field' },
-                      h('div', { className: 'vb-label' }, label('mcp.tokenOnce')),
-                      h(
-                        'div',
-                        { className: 'vb-row vb-gap6' },
-                        h('pre', { className: 'vb-mono vb-token vb-grow' }, mcpToken),
-                        h(
-                          Button,
-                          {
-                            onClick: () => {
-                              navigator.clipboard?.writeText(mcpToken)
-                              setMcpCopied(true)
-                              setTimeout(() => setMcpCopied(false), 1500)
-                            },
-                          },
-                          mcpCopied ? label('mcp.copied') : label('mcp.copy'),
-                        ),
-                      ),
-                      h('div', { className: 'vb-label' }, label('mcp.config')),
-                      h('pre', { className: 'vb-mono vb-token' }, mcpConfig),
-                      h(
-                        'div',
-                        { className: 'vb-actions' },
-                        h(
-                          Button,
-                          {
-                            onClick: () => {
-                              navigator.clipboard?.writeText(mcpConfig)
-                              setMcpJsonCopied(true)
-                              setTimeout(() => setMcpJsonCopied(false), 1500)
-                            },
-                          },
-                          mcpJsonCopied ? label('mcp.copied') : label('mcp.copyJson'),
-                        ),
-                      ),
-                    )
-                  : null,
-                mcpTokens.length
-                  ? mcpTokens.map((issued) =>
-                      h(
-                        'div',
-                        { className: 'vb-card flat', key: issued.id },
-                        h(
-                          'div',
-                          { className: 'vb-row vb-between vb-wrap' },
-                          h(
-                            'div',
-                            { className: 'vb-row vb-grow vb-wrap' },
-                            h('span', { className: 'vb-mono vb-strong' }, issued.displayName || issued.id),
-                            h('span', { className: 'vb-mono vb-muted' }, '…' + (issued.keyHint || '')),
-                            h('span', { className: 'vb-muted' }, label('mcp.created') + ' ' + new Date(issued.createdAt).toLocaleString()),
-                            issued.lastUsedAt
-                              ? h('span', { className: 'vb-muted' }, label('mcp.tokenLastUsed') + ' ' + new Date(issued.lastUsedAt).toLocaleString())
-                              : null,
-                          ),
-                          h(Button, { tone: 'danger', disabled: Boolean(busy), onClick: () => revokeMcpToken(issued.id) }, label('mcp.revoke')),
-                        ),
-                        h(
-                          'div',
-                          { className: 'vb-row vb-gap6 vb-wrap' },
-                          h(TextField, {
-                            label: label('mcp.tokenName'),
-                            defaultValue: issued.name || '',
-                            placeholder: issued.displayName || '',
-                            disabled: Boolean(busy),
-                            onBlur: (event) => configureMcpToken(issued.id, { name: event.target.value }),
+                      { className: 'vb-token-grid' },
+                      h('span', { className: 'vb-label' }, label('mcp.tokenName')),
+                      h('span', { className: 'vb-label' }, label('mcp.tokenToolset')),
+                      h('span', { className: 'vb-label' }, label('mcp.tokenAccess')),
+                      h('span', { className: 'vb-label' }, label('mcp.tokenColumn')),
+                      h('span', { className: 'vb-label', 'aria-hidden': true }),
+                      h('span', { className: 'vb-label', 'aria-hidden': true }),
+                      h('span', { className: 'vb-label', 'aria-hidden': true }),
+                      mcpTokens.map((issued) => {
+                        const secret = mcpIssued && mcpIssued.id === issued.id ? mcpIssued.token : ''
+                        const created = label('mcp.created') + ' ' + new Date(issued.createdAt).toLocaleString()
+                        const lastUsed = issued.lastUsedAt
+                          ? ' · ' + label('mcp.tokenLastUsed') + ' ' + new Date(issued.lastUsedAt).toLocaleString()
+                          : ''
+                        return [
+                          h(TokenNameCell, {
+                            key: issued.id,
+                            issued,
+                            busy,
+                            title: created + lastUsed,
+                            onRename: (name) => configureMcpToken(issued.id, { name }),
                           }),
                           h(
-                            SelectField,
+                            'select',
                             {
-                              label: label('mcp.profile'),
+                              className: 'vb-input',
+                              key: issued.id + ':toolset',
                               value: issued.profile || 'core',
                               disabled: Boolean(busy),
                               onChange: (event) => configureMcpToken(issued.id, { profile: event.target.value }),
@@ -4684,9 +4721,10 @@ window.__ModuleLoader__.load({
                             ),
                           ),
                           h(
-                            SelectField,
+                            'select',
                             {
-                              label: label('mcp.scope'),
+                              className: 'vb-input',
+                              key: issued.id + ':access',
                               value: issued.scope || 'readOnly',
                               disabled: Boolean(busy),
                               onChange: (event) => configureMcpToken(issued.id, { scope: event.target.value }),
@@ -4695,12 +4733,50 @@ window.__ModuleLoader__.load({
                               h('option', { value, key: value }, label('mcp.scope.' + value)),
                             ),
                           ),
-                        ),
-                        h('div', { className: 'vb-label' }, label('mcp.sessions')),
-                        issued.sessions?.length
-                          ? issued.sessions.map(mcpSessionRow)
-                          : h('div', { className: 'vb-muted' }, label('mcp.noSessions')),
-                      ),
+                          h(
+                            'span',
+                            { className: 'vb-mono vb-muted vb-ellipsis', key: issued.id + ':token' },
+                            issued.masked || '........' + (issued.keyHint || ''),
+                          ),
+                          h(
+                            Button,
+                            {
+                              key: issued.id + ':copy',
+                              disabled: Boolean(busy) || !secret,
+                              title: secret ? undefined : label('mcp.tokenOnce'),
+                              onClick: () => copyMcp(issued.id + ':copy', secret),
+                            },
+                            mcpCopied === issued.id + ':copy' ? label('mcp.copied') : label('mcp.copy'),
+                          ),
+                          h(
+                            Button,
+                            {
+                              key: issued.id + ':json',
+                              disabled: Boolean(busy),
+                              onClick: () => copyMcp(issued.id + ':json', mcpConfigFor(secret)),
+                            },
+                            mcpCopied === issued.id + ':json' ? label('mcp.copied') : label('mcp.copyJson'),
+                          ),
+                          h(
+                            Button,
+                            {
+                              key: issued.id + ':invalidate',
+                              tone: 'danger',
+                              disabled: Boolean(busy),
+                              onClick: () => revokeMcpToken(issued.id),
+                            },
+                            label('mcp.invalidate'),
+                          ),
+                          issued.sessions?.length
+                            ? h(TokenActivities, {
+                                key: issued.id + ':activities',
+                                sessions: issued.sessions,
+                                busy,
+                                onClose: closeMcpSession,
+                              })
+                            : null,
+                        ]
+                      }),
                     )
                   : h('div', { className: 'vb-muted' }, label('mcp.noTokens')),
               ),

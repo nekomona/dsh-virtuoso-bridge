@@ -12,15 +12,19 @@ no second runtime to configure.
 3. Press **Enable**.
 4. Choose the **default tool profile** and the **default authorization scope**;
    a newly issued token inherits both.
-5. Press **Issue token** and copy the token and client configuration while they
-   are shown. The token is stored hashed and cannot be shown again.
+5. Press **Issue token** and copy the token from its line while this page still
+   holds it. The token is stored hashed and cannot be shown again.
 
-The **Issued tokens** list at the bottom of the card holds one row per token:
-its name, its own profile and scope, when it was created and last used, and the
-sessions it opened. A token nobody named is shown under the client name its
-first session reported, or else under the last four characters of its key.
-**Revoke** invalidates that token and closes its sessions; a session's
-**Close** ends that session alone.
+The **Issued tokens** list at the bottom of the card is a grid with one line
+per token, under shared headers: the name, its own toolset and access, the
+token with its middle replaced by dots, then **Copy**, **Copy JSON** and
+**Invalidate**. A token nobody named is shown under the client name its first
+session reported, or else under the last four characters of its key. Hovering
+the name reveals **Edit**, and a double click on it does the same; **Enter**
+finishes the edit. A token that opened a session carries an indented
+**Activities** line underneath, which folds out the sessions it opened.
+**Invalidate** drops that token and closes its sessions; a session's **Close**
+ends that session alone.
 
 Two switches in the configuration panel change what an agent sees:
 
@@ -440,10 +444,10 @@ Prompts: `schematic-bringup`, `spectre-run`, `maestro-long-run`,
 Every initialized client gets a session id (`Mcp-Session-Id`), and the session
 belongs to the token that opened it: a request that presents another token gets
 the same `404 unknown session` as one that presents an id that never existed.
-The settings card lists every session under its own token, with the client
-name/version, call count, last activity and the delivery mode `initialize`
-detected. **Close** ends one session; **Revoke** closes the sessions of that
-token with it. Idle sessions expire after 30 minutes.
+The settings card folds the sessions of a token out under its line, with the
+client name/version, call count, last activity and the delivery mode
+`initialize` detected. **Close** ends one session; **Invalidate** closes the
+sessions of that token with it. Idle sessions expire after 30 minutes.
 
 The right sidebar identifies an MCP session as `<access token name>_<session
 id>`, so an action it started can be traced back to the token that was allowed
