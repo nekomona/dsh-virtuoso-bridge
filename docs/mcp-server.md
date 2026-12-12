@@ -17,6 +17,13 @@ no second runtime to configure.
 The same card lists active sessions with **Close** and **Close all**;
 **Revoke token** invalidates the token and every session.
 
+Two switches in the configuration panel change what an agent sees:
+
+| Switch | Effect |
+| --- | --- |
+| **Task watcher** (its own card) | Turns the whole watch feature off or on, live. Off closes the ledger, stops every sample timer and hides all nine watch tools from `tools/list` and from the DSH tools. |
+| **Also offer the stock MCP tool names** (MCP card) | On by default. Off removes the ten verbs that exist only to mirror the upstream MCP server's tool list. |
+
 The endpoint is:
 
 ```text
@@ -63,6 +70,12 @@ token may do. A tool is listed only when both allow it.
 The default is `readOnly`. `standard` grants code execution in the bridge
 venv and SKILL in the CIW.
 
+Ten of the eleven extended verbs exist only so this server answers the tool
+names the upstream MCP server exposes. With **Also offer the stock MCP tool
+names** switched off, `extended` lists 36 tools instead of 46 and every
+profile below `extended` is unchanged; a hidden verb answers `-32602` and says
+the switch is off.
+
 ## Tools
 
 Inspection: `vb_status`, `vb_connections`, `vb_instances`,
@@ -85,7 +98,8 @@ Watch tasks: `vb_task_submit`, `vb_task_list`, `vb_task_status`,
 Extended domain verbs: `vb_list_libraries`, `vb_list_cells`,
 `vb_check_schematic`, `vb_screenshot`, `vb_simulate`,
 `vb_read_waveform`, `vb_search_docs`, `vb_lookup_skill`,
-`vb_describe_skill`, `vb_load_file`, `vb_ciw`.
+`vb_describe_skill`, `vb_load_file`, `vb_ciw`. All but `vb_ciw` are the
+stock-list verbs the parity switch controls.
 
 `vb_api_call` reaches any public bridge Python method; `vb_script_run` runs
 batched Python with `connect()`, `emit()` and the PDK helpers
@@ -98,6 +112,10 @@ timer. The plugin dispatches no simulation and submits nothing: it polls, and
 produces one **brief** when a criterion is met. The task lives in a durable
 per-connection ledger, so it outlives the session, the client and a Host
 restart; an MCP client only submits, inspects, claims and acks.
+
+The **Task watcher** card switches the feature off and on live. While it is
+off the ledger is closed, no sample timer runs and no watch tool is offered;
+switching it on reopens the tasks that are still in the ledger.
 
 Two kinds exist:
 
@@ -147,6 +165,9 @@ being watched.
 - An expired lease returns the brief to `pending` and counts one attempt; at
   three attempts the brief becomes `undelivered` and stays visible.
 
+A session is offered only one of the three retrieval methods; see
+[One delivery method per session](#one-delivery-method-per-session).
+
 Read the brief, do the work it asks for, then ack it. **A brief carries no
 credentials and never authorizes cancelling anything on the server.**
 
@@ -184,13 +205,43 @@ terminal tasks past the 7-day retention; it never removes a pending brief.
 | `vb_task_sweep` | 2 per minute |
 | `vb_task_notify` | 6 per minute |
 
+## One delivery method per session
+
+A watch result can be read three ways, and an agent must never see two tools
+doing the same job. `initialize` detects the one method the client can use and
+the session keeps it for its lifetime; a second `initialize` renegotiates.
+
+| Mode | Detected when | The session reads a brief with | Not offered |
+| --- | --- | --- | --- |
+| `handles` | the negotiated version is `2025-11-25` **and** the client declares `capabilities.tasks` | `tasks/result` on a task-augmented `vb_task_submit` | `vb_task_wait`, `vb_task_briefs` |
+| `wait` | anything else | `vb_task_wait` | `vb_task_briefs` |
+| `pull` | only when `mcp.delivery` is set to `pull` | `vb_task_briefs` | `vb_task_wait` |
+
+`vb_task_submit`, `vb_task_ack` and the other watch tools stay in every mode:
+a handle claims a brief but never acks it, so the ack remains a tool.
+
+- `tools/list` offers only the chosen method, and calling another one answers
+  `-32602` naming the method this session uses.
+- A `handles` session must augment the submit: `tools/list` marks it
+  `execution.taskSupport: "required"` and a plain submit is refused, because a
+  plain submit would leave the brief unreachable in that session.
+- `tasks/*` answers `-32601` and the notification stream answers `503` in a
+  session that does not use handles.
+- `capabilities.tasks` is advertised only to a `handles` session, and only
+  while a watcher exists.
+- The instructions returned by `initialize` describe the detected method, and
+  the settings card shows it next to every session.
+- `mcp.delivery` in the settings file overrides detection (`auto`, `handles`,
+  `wait`, `pull`); the default is `auto`.
+
 ## Task handles
 
 `vb_task_submit` is the one call whose result arrives later, so it is the one
-tool that supports the **tasks extension** of protocol `2025-11-25`. While a
-task watcher exists the server advertises
-`tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } }`, and
-`tools/list` marks `vb_task_submit` with `execution.taskSupport: "optional"`.
+tool that supports the **tasks extension** of protocol `2025-11-25`. A session
+that `initialize` detected as `handles` is advertised
+`tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } }` while a
+task watcher exists, and `tools/list` marks `vb_task_submit` with
+`execution.taskSupport: "required"`.
 
 Send `params.task` with a `tools/call` for `vb_task_submit` (optionally with a
 `ttl`):
@@ -248,7 +299,7 @@ checks apply exactly as they do to `POST`; at most 4 streams are held per token.
 | 406 | `Accept: text/event-stream` is missing |
 | 400 | the `Mcp-Session-Id` header is missing |
 | 404 | the session is unknown or expired |
-| 503 | the task watcher is unavailable |
+| 503 | the task watcher is unavailable, or this session does not use task handles |
 | 429 | more than four streams for this token |
 
 The stream is an accelerator. The ledger plus `vb_task_briefs` /
@@ -307,9 +358,10 @@ Prompts: `schematic-bringup`, `spectre-run`, `maestro-long-run`,
 ## Sessions
 
 Every initialized client gets a session id (`Mcp-Session-Id`). The settings
-card lists sessions with the client name/version, call count and last activity.
-Close one session or all sessions there. Rotating or revoking the token closes
-every session. Idle sessions expire after 30 minutes.
+card lists sessions with the client name/version, call count, last activity and
+the delivery mode `initialize` detected. Close one session or all sessions
+there. Rotating or revoking the token closes every session. Idle sessions expire
+after 30 minutes.
 
 A session is not an owner. A task belongs to the ledger row plus the token
 scope, so a brief whose originating session expired stays `pending` and is
@@ -339,7 +391,9 @@ waiting, so a reconnect self-heals.
 | HTTP 403 | The request did not come from loopback |
 | HTTP 415 | Missing `Content-Type: application/json` |
 | Connection refused | DSH is not running, or the port changed |
-| Tool missing from `tools/list` | The profile or scope excludes it |
+| Tool missing from `tools/list` | The profile or scope excludes it, the parity switch is off, or it belongs to another delivery method |
+| `needs the task watcher, which is switched off` | The **Task watcher** switch is off |
+| `no method: tasks/get` | This session does not use task handles; read briefs the way `initialize` detected |
 | `the task watcher is unavailable` | The ledger could not be opened; read the plugin log |
 | Submit answers `FAILED` with a checker tail | The checker broke the contract; nothing was stored |
 | `unknown task` on `tasks/*` | The handle belongs to another token, or a rotation dropped it |

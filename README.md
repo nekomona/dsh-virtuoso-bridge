@@ -40,7 +40,11 @@ is left to the user:
 * **MCP endpoint** — the same managed runtime as a local Streamable HTTP MCP
   server for other agents, with token, tool profile and authorization scope, the
   watch tasks as `vb_task_*` with task handles and a notification stream, plus
-  session management in the settings page.
+  session management in the settings page. Two switches in the configuration
+  page keep the surface small: **Task watcher** turns the whole watch feature
+  off and on, and **Also offer the stock MCP tool names** hides the verbs that
+  only mirror the upstream MCP server. Each session is offered one way to read a
+  brief, detected when it connects.
 
 ## The tools
 

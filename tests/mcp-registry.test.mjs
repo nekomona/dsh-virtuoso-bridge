@@ -20,6 +20,21 @@ test('profiles and scopes filter cumulatively', () => {
   assert.equal(profileSummary().length, 3)
 })
 
+test('the ten stock-list verbs can be hidden without touching the profiles', () => {
+  const parity = TOOLS.filter((tool) => tool.parity === true).map((tool) => tool.name)
+  assert.equal(parity.length, 10)
+  assert.ok(!parity.includes('vb_ciw'), 'vb_ciw has no upstream counterpart and stays')
+  for (const name of parity) assert.equal(findTool(name).profile, 'extended')
+
+  const hidden = listTools('extended', 'admin', { parityTools: false }).map((tool) => tool.name)
+  assert.equal(hidden.length, 36)
+  for (const name of parity) assert.ok(!hidden.includes(name), name)
+  assert.ok(hidden.includes('vb_ciw'))
+  // A profile that never exposed a parity verb is unaffected.
+  assert.equal(listTools('core', 'admin', { parityTools: false }).length, 35)
+  assert.equal(listTools('extended', 'readOnly', { parityTools: false }).length, 17)
+})
+
 test('every tool has a schema, description and annotations', () => {
   for (const tool of TOOLS) {
     assert.ok(tool.description.length > 10)

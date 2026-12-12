@@ -464,9 +464,9 @@ test('the notifier tool needs the admin scope', async () => {
       'test-key',
       {},
     )
-    // The scope gate passed; this fake manager has no watcher to ask.
-    assert.equal(allowed.response.result.isError, true)
-    assert.match(allowed.response.result.content[0].text, /the task watcher is unavailable/)
+    // The scope gate passed; this fake manager has no watcher, so the tool is not offered.
+    assert.equal(allowed.response.error.code, -32602)
+    assert.match(allowed.response.error.message, /needs the task watcher/)
   } finally {
     server.dispose()
   }

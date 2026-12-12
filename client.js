@@ -115,6 +115,16 @@ window.__ModuleLoader__.load({
       'mcp.close': 'Close',
       'mcp.closeAll': 'Close all',
       'mcp.disabledHint': 'Enable the server to accept local MCP clients.',
+      'mcp.parityTools': 'Also offer the stock MCP tool names',
+      'mcp.parityToolsHint': 'These verbs only mirror the upstream MCP server so its tool list matches. Switch them off to leave the DSH tools alone.',
+      'mcp.delivery': 'Delivery',
+      'mcp.delivery.handles': 'task handles',
+      'mcp.delivery.wait': 'long-poll',
+      'mcp.delivery.pull': 'pull',
+      'watcher.title': 'Task watcher',
+      'watcher.enable': 'Watch long-horizon conditions and wake the agent',
+      'watcher.hint': 'Switching it off closes the ledger and hides every watch tool until it is switched on again.',
+      'watcher.unavailable': 'The ledger could not be opened; see the plugin log.',
       'history.script': 'Script',
       'history.runtime': 'Runtime',
       'history.connection': 'Connection',
@@ -484,6 +494,16 @@ window.__ModuleLoader__.load({
       'mcp.close': '关闭',
       'mcp.closeAll': '全部关闭',
       'mcp.disabledHint': '启用后本地 MCP 客户端才能连接。',
+      'mcp.parityTools': '同时提供与标准 MCP 列表一致的工具名',
+      'mcp.parityToolsHint': '这些动词只为与上游 MCP 服务器的工具列表保持一致而存在；关闭后只保留 DSH 工具。',
+      'mcp.delivery': '投递方式',
+      'mcp.delivery.handles': '任务句柄',
+      'mcp.delivery.wait': '长轮询',
+      'mcp.delivery.pull': '拉取',
+      'watcher.title': '任务监视器',
+      'watcher.enable': '监视长期条件并唤醒智能体',
+      'watcher.hint': '关闭后会关闭账本并隐藏所有监视工具，直到再次开启。',
+      'watcher.unavailable': '无法打开账本；请查看插件日志。',
       'history.script': '脚本',
       'history.runtime': '运行时',
       'history.connection': '连接',
@@ -932,10 +952,11 @@ window.__ModuleLoader__.load({
 .vb-settings>.vb-order-environment{order:2}
 .vb-settings>.vb-order-defaults{order:3}
 .vb-settings>.vb-order-storage{order:4}
-.vb-settings>.vb-order-mcp{order:5}
-.vb-settings>.vb-order-activity{order:6}
+.vb-settings>.vb-order-watcher{order:5}
+.vb-settings>.vb-order-mcp{order:6}
+.vb-settings>.vb-order-activity{order:7}
 .vb-settings .vb-token{white-space:pre-wrap;word-break:break-all;max-height:12em;overflow:auto;margin:4px 0 8px}
-.vb-project-credit{order:6;margin-top:auto;padding:18px 0 4px;border-top:1px solid var(--dsw-alias-border-l1);text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px}
+.vb-project-credit{order:8;margin-top:auto;padding:18px 0 4px;border-top:1px solid var(--dsw-alias-border-l1);text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px}
 .vb-project-credit a{color:var(--dsw-alias-brand-primary);text-decoration:none}
 .vb-project-credit a:hover{text-decoration:underline}
 .vb-section-body{display:flex;flex-direction:column;gap:10px;animation:vb-rise 150ms var(--vb-ease)}
@@ -4396,6 +4417,32 @@ window.__ModuleLoader__.load({
           h(
             Section,
             {
+              title: label('watcher.title'),
+              className: 'vb-order-watcher',
+              defaultOpen: false,
+              count: state.tasks?.length || 0,
+            },
+            h(
+              'div',
+              { className: 'vb-card' },
+              h(
+                CheckField,
+                {
+                  checked: state.settings?.taskWatcher !== false,
+                  disabled: Boolean(busy),
+                  onChange: (event) => invoke('task.watcher', { enabled: event.target.checked }),
+                },
+                label('watcher.enable'),
+              ),
+              h('div', { className: 'vb-muted' }, label('watcher.hint')),
+              state.settings?.taskWatcher !== false && mcp.watcher === false
+                ? h('div', { className: 'vb-error' }, label('watcher.unavailable'))
+                : null,
+            ),
+          ),
+          h(
+            Section,
+            {
               title: label('mcp.title'),
               className: 'vb-order-mcp',
               defaultOpen: false,
@@ -4450,6 +4497,22 @@ window.__ModuleLoader__.load({
                         h('option', { value, key: value }, label('mcp.scope.' + value)),
                       ),
                     ),
+                  )
+                : null,
+              mcp.enabled
+                ? h(
+                    'div',
+                    { className: 'vb-field' },
+                    h(
+                      CheckField,
+                      {
+                        checked: mcp.parityTools !== false,
+                        disabled: Boolean(busy),
+                        onChange: (event) => setMcp({ parityTools: event.target.checked }),
+                      },
+                      label('mcp.parityTools'),
+                    ),
+                    h('div', { className: 'vb-muted' }, label('mcp.parityToolsHint')),
                   )
                 : null,
               h(
@@ -4549,6 +4612,9 @@ window.__ModuleLoader__.load({
                             : null,
                           h('span', { className: 'vb-muted' }, label('mcp.calls') + ': ' + session.calls),
                           h('span', { className: 'vb-muted' }, label('mcp.lastSeen') + ': ' + new Date(session.lastSeenAt).toLocaleTimeString()),
+                          session.delivery
+                            ? h('span', { className: 'vb-chip' }, label('mcp.delivery') + ': ' + label('mcp.delivery.' + session.delivery))
+                            : null,
                         ),
                         h(Button, { disabled: Boolean(busy), onClick: () => closeMcpSession(session.id) }, label('mcp.close')),
                       ),

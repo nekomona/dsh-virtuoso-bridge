@@ -392,11 +392,18 @@ result = {"windows": client.schematic.list_windows()}
   待领取的简报。
 - 带外通知器只能通过 admin 作用域的 MCP 工具 `vb_task_notify` 配置，因为它会在
   本机启动一个程序；DSH 工具只能查看它并为仍待领取的简报运行它。
+- 配置页的**任务监视器**卡片可实时开关整个功能。关闭后会关闭账本、停止所有采样
+  定时器，并让每个监视工具都回答监视器已被关闭；再次开启会重新打开账本中仍存在
+  的任务。
 
-同一账本也可通过 MCP 的 `vb_task_*` 工具访问：`vb_task_submit` 支持 tasks 扩展
-（提交时返回句柄，随后使用 `tasks/get`、`tasks/result`、`tasks/cancel`、
-`tasks/list`），带 `Accept: text/event-stream` 的 `GET` 流会推送
-`notifications/tasks/status`。完整参考见 [MCP 指南](mcp-server.md)；
+同一账本也可通过 MCP 的 `vb_task_*` 工具访问。每个会话只会看到一种读取简报的方式，
+在 `initialize` 时检测：支持协议 `2025-11-25` 且声明 `capabilities.tasks` 的客户端
+用 `task: {}` 提交并通过 `tasks/result` 读取（`GET` 流推送
+`notifications/tasks/status`），其他客户端则持有 `vb_task_wait` 或用
+`vb_task_briefs` 领取；其他方式的工具不会列出，会话列表会显示每个客户端检测到的
+方式。MCP 卡片中的**同时提供与标准 MCP 列表一致的工具名**开关可去掉那十个只为
+对齐上游 MCP 工具列表而存在的动词（关闭后 `extended` 为 36 个工具而非 46 个）。
+完整参考见 [MCP 指南](mcp-server.md)；
 检查器与简报流程见[智能体工作流配方](agent-workflows.md#waiting-for-a-long-run-submit-a-watch)。
 
 ### 工具结果中的 CIW 诊断

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createRequest, createWatchHarness, postJson, responseRecorder, until } from './mcp-fixtures.mjs'
+import { TASKS_CAPABILITY, createRequest, createWatchHarness, postJson, responseRecorder, until } from './mcp-fixtures.mjs'
 
 /** Every JSON-RPC message a stream has written so far. */
 function messages(body) {
@@ -15,12 +15,17 @@ function notifications(body) {
   return messages(body).filter((message) => message.method === 'notifications/tasks/status')
 }
 
-async function openSession(h) {
+async function openSession(h, capabilities) {
   const rotated = await h.server.admin('mcp.token.rotate', {})
   const auth = { authorization: 'Bearer ' + rotated.token }
   const init = await postJson(
     h.server,
-    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', clientInfo: { name: 'stream-client', version: '1.0' } } },
+    {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-11-25', clientInfo: { name: 'stream-client', version: '1.0' }, capabilities },
+    },
     { headers: auth },
   )
   return { auth, sessionId: init.headers['Mcp-Session-Id'] }
@@ -36,7 +41,7 @@ async function openStream(h, { auth = {}, sessionId = '', accept = 'text/event-s
 test('a GET stream opens, delivers a status notification and cleans up on close', async () => {
   const h = await createWatchHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
   try {
-    const { auth, sessionId } = await openSession(h)
+    const { auth, sessionId } = await openSession(h, TASKS_CAPABILITY)
     const created = await postJson(
       h.server,
       {
@@ -85,7 +90,7 @@ test('a GET stream opens, delivers a status notification and cleans up on close'
 test('the stream needs a token, loopback, a session and the event-stream accept header', async () => {
   const h = await createWatchHarness()
   try {
-    const { auth, sessionId } = await openSession(h)
+    const { auth, sessionId } = await openSession(h, TASKS_CAPABILITY)
     const noAuth = await openStream(h, { sessionId })
     assert.equal(noAuth.status, 401)
     const remote = await openStream(h, { auth, sessionId, remote: 'non-loopback.invalid' })
@@ -109,7 +114,7 @@ test('the stream needs a token, loopback, a session and the event-stream accept 
 test('at most four streams are held for one token and a rotated token closes them', async () => {
   const h = await createWatchHarness()
   try {
-    const { auth, sessionId } = await openSession(h)
+    const { auth, sessionId } = await openSession(h, TASKS_CAPABILITY)
     const held = []
     for (let index = 0; index < 4; index += 1) held.push(await openStream(h, { auth, sessionId }))
     assert.equal(h.server.streams.size, 4)
@@ -121,6 +126,19 @@ test('at most four streams are held for one token and a rotated token closes the
     await h.server.admin('mcp.token.rotate', {})
     assert.equal(h.server.streams.size, 0)
     for (const response of held) assert.equal(response.writableEnded, true)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('a session that does not use task handles is told there is nothing to stream', async () => {
+  const h = await createWatchHarness()
+  try {
+    const { auth, sessionId } = await openSession(h)
+    const response = await openStream(h, { auth, sessionId })
+    assert.equal(response.status, 503)
+    assert.match(response.body, /vb_task_wait/)
+    assert.equal(h.server.streams.size, 0)
   } finally {
     await h.dispose()
   }

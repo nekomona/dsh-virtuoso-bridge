@@ -131,15 +131,20 @@ export async function postJson(server, body, options = {}) {
   return response
 }
 
-export async function initialize(server, clientInfo = { name: 'test-client', version: '1.0' }) {
+export async function initialize(server, clientInfo = { name: 'test-client', version: '1.0' }, options = {}) {
+  const params = { protocolVersion: options.protocolVersion || '2025-11-25', clientInfo }
+  if (options.capabilities) params.capabilities = options.capabilities
   const outcome = await server.dispatch(
-    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', clientInfo } },
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params },
     null,
     'test-key',
-    { socket: { remoteAddress: '127.0.0.1' } },
+    { socket: { remoteAddress: '127.0.0.1' }, headers: options.headers || {} },
   )
   return { response: outcome.response, session: outcome.session }
 }
+
+/** What a client declares when it can run a tool as a task and poll its result. */
+export const TASKS_CAPABILITY = { tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } } }
 
 export const ALPHA = { id: 'conn_a', name: 'alpha', enabled: true, subInstances: [] }
 export const RUNNING = '{"state":"running","summary":"3 of 8 corners"}\n'
@@ -150,7 +155,7 @@ export const FINISHED = '{"state":"finished","summary":"all 8 corners converged"
  * the MCP surface is exercised against the same claim, lease and brief rules
  * the DSH tools use. Clocks and timers are injected; a test drives ticks.
  */
-export async function createWatchHarness({ connections = [ALPHA], probe, checker } = {}) {
+export async function createWatchHarness({ connections = [ALPHA], probe, checker, delivery } = {}) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'vb-mcp-tasks-'))
   const clock = { at: 1_000_000 }
   const sink = createTimerSink()
@@ -166,6 +171,7 @@ export async function createWatchHarness({ connections = [ALPHA], probe, checker
     },
   }
   manager.store = store
+  if (delivery) await store.update({ mcp: { delivery } })
   manager.runtimes = new Map()
   manager.connectionRef = (ref) => {
     if (ref) return String(ref)

@@ -181,3 +181,49 @@ test('an unloaded host stops the watcher and reports it as unavailable', async (
     await host.dispose()
   }
 })
+
+test('the watcher switch closes the ledger and reopens it on demand', async () => {
+  const host = await createHost()
+  try {
+    const manager = await host.start()
+    const submitted = await manager
+      .requireWatcher()
+      .submit({ connection: 'alpha', kind: 'wait_for_resource', pollIntervalMs: HOUR, request: { predicate: PREDICATE } })
+    // A terminal task is the one that cannot start a sample when the ledger reopens.
+    await manager.performAction('task.cancel', { connection: 'alpha', task: submitted.task.id })
+    assert.equal(manager.getState().settings.taskWatcher, true)
+
+    const off = await manager.performAction('task.watcher', { enabled: false })
+    assert.deepEqual(off, { ok: true, enabled: false, available: false })
+    assert.equal(manager.watcher, undefined)
+    assert.equal(host.store.snapshot().taskWatcher, false)
+    assert.deepEqual(manager.getState().tasks, [])
+    // The tools must say the switch is off, not that the ledger failed to open.
+    assert.throws(() => manager.requireWatcher(), /disabled in the Virtuoso Bridge settings/)
+    await assert.rejects(() => manager.performAction('task.sweep', {}), /disabled in the Virtuoso Bridge settings/)
+
+    const on = await manager.performAction('task.watcher', { enabled: true })
+    assert.deepEqual(on, { ok: true, enabled: true, available: true })
+    assert.equal(host.store.snapshot().taskWatcher, true)
+    const rows = manager.getState().tasks
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].id, submitted.task.id)
+    assert.equal(rows[0].state, 'cancelled')
+  } finally {
+    await host.dispose()
+  }
+})
+
+test('a host loaded with the switch off starts without a watcher', async () => {
+  const host = await createHost()
+  try {
+    await host.store.update({ taskWatcher: false })
+    const manager = await host.start()
+    assert.equal(manager.watcher, undefined)
+    assert.equal(manager.getState().settings.taskWatcher, false)
+    assert.deepEqual(manager.getState().tasks, [])
+    assert.throws(() => manager.requireWatcher(), /disabled in the Virtuoso Bridge settings/)
+  } finally {
+    await host.dispose()
+  }
+})

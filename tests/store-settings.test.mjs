@@ -83,6 +83,20 @@ test('scriptWorker can be switched off and 0 means an unlimited budget', async (
   })
 })
 
+test('the task watcher switch defaults to on and survives a reload', async () => {
+  assert.equal(defaultSettings().taskWatcher, true)
+  await withStore(undefined, async (store, dir) => {
+    assert.equal(store.snapshot().taskWatcher, true)
+    await store.update({ taskWatcher: false })
+    const persisted = JSON.parse(await fs.readFile(path.join(dir, 'settings.json'), 'utf8'))
+    assert.equal(persisted.taskWatcher, false)
+  })
+  // Anything that is not literally false keeps the watcher on.
+  await withStore({ taskWatcher: 'no' }, async (store) => {
+    assert.equal(store.snapshot().taskWatcher, true)
+  })
+})
+
 test('a same-name save updates the existing connection instead of duplicating it', async () => {
   await withStore(undefined, async (store) => {
     const first = await store.upsertConnection({ name: 'lab', host: 'lab.example', user: 'designer' })

@@ -7,6 +7,8 @@ test('the default MCP settings are safe and complete', () => {
   assert.equal(mcp.enabled, false)
   assert.equal(mcp.profile, 'core')
   assert.equal(mcp.scope, 'readOnly')
+  assert.equal(mcp.parityTools, true)
+  assert.equal(mcp.delivery, 'auto')
   assert.equal(mcp.tokenSalt, '')
   assert.equal(mcp.tokenHash, '')
   assert.equal(mcp.tokenCreatedAt, 0)
@@ -27,4 +29,14 @@ test('MCP settings normalize invalid profiles, scopes and token fields', () => {
   assert.equal(valid.profile, 'extended')
   assert.equal(valid.scope, 'admin')
   assert.equal(valid.tokenHash, 'h')
+})
+
+test('the parity switch and the delivery mode normalize to a known value', () => {
+  const off = normalizeMcp({ parityTools: false, delivery: 'pull' })
+  assert.equal(off.parityTools, false)
+  assert.equal(off.delivery, 'pull')
+  const junk = normalizeMcp({ parityTools: 'no', delivery: 'telepathy' })
+  assert.equal(junk.parityTools, true)
+  assert.equal(junk.delivery, 'auto')
+  for (const mode of ['handles', 'wait', 'pull']) assert.equal(normalizeMcp({ delivery: mode }).delivery, mode)
 })

@@ -13,7 +13,8 @@ test('initialize, list tools and call an inspection tool', async () => {
   assert.equal(init.response.result.protocolVersion, '2025-11-25')
   assert.ok(init.session)
   const list = await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})
-  assert.equal(list.response.result.tools.length, 46)
+  // No watcher behind this manager, so the nine watch tools are not offered at all.
+  assert.equal(list.response.result.tools.length, 37)
   const callResult = await call(server, init.session, 3, 'vb_status', {})
   assert.equal(callResult.response.result.isError, false)
   assert.ok(callResult.response.result.content.length)
@@ -29,10 +30,37 @@ test('scope filtering hides and refuses standard tools', async () => {
   await manager.store.update({ mcp: { scope: 'readOnly', profile: 'extended' } })
   const init = await initialize(server)
   const list = await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})
-  assert.equal(list.response.result.tools.length, 23)
+  assert.equal(list.response.result.tools.length, 18)
   const start = await call(server, init.session, 3, 'vb_start', {})
   assert.equal(start.response.error.code, -32602)
   assert.match(start.response.error.message, /standard scope/)
+  server.dispose()
+})
+
+test('the parity switch hides the stock-list verbs and refuses them', async () => {
+  const { server, manager } = createFakeServer()
+  const init = await initialize(server)
+  const before = await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})
+  assert.ok(before.response.result.tools.some((tool) => tool.name === 'vb_list_libraries'))
+
+  const summary = await server.admin('mcp.configure', { parityTools: false })
+  assert.equal(summary.parityTools, false)
+  const after = await server.dispatch({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} }, init.session, 'k', {})
+  const names = after.response.result.tools.map((tool) => tool.name)
+  assert.equal(names.length, 27)
+  assert.ok(!names.includes('vb_list_libraries'))
+  assert.ok(!names.includes('vb_simulate'))
+  // vb_ciw has no upstream counterpart, so it is not a parity verb.
+  assert.ok(names.includes('vb_ciw'))
+
+  const refused = await call(server, init.session, 4, 'vb_list_libraries', {})
+  assert.equal(refused.response.error.code, -32602)
+  assert.match(refused.response.error.message, /stock MCP tool list/)
+
+  await server.admin('mcp.configure', { parityTools: true })
+  const allowed = await call(server, init.session, 5, 'vb_list_libraries', {})
+  assert.equal(allowed.response.result.isError, false)
+  assert.equal(manager.calls.callApi, 1)
   server.dispose()
 })
 

@@ -58,7 +58,13 @@ Implemented on 2026-12-12:
   handles of the calling token.
 * **Settings panel** — the **MCP server** card enables the endpoint, selects the
   profile and scope, rotates or revokes the token, shows the one-time client
-  configuration and closes sessions.
+  configuration and closes sessions. Two switches sit beside it: **Task watcher**
+  turns the whole watch feature off and on live, and **Also offer the stock MCP
+  tool names** hides the ten verbs that only mirror the upstream tool list.
+* **One delivery method per session** — `initialize` detects it (task handles for
+  a `2025-11-25` client that declares `capabilities.tasks`, a long-poll otherwise,
+  or the `mcp.delivery` override) and the session is offered only that method's
+  tools; `tasks/*` and the stream answer `-32601` / `503` elsewhere.
 * **Tests** — `tests/mcp-*.test.mjs`, `tests/watch-*.test.mjs` and
   `tests/pdk.test.mjs` cover the protocol, registry, server, settings, task
   watcher and PDK discovery.
@@ -280,11 +286,12 @@ ledger.
 | `title` | Virtuoso Bridge (DSH-managed) |
 | `version` | plugin version, plus build id |
 | Protocol | `initialize` negotiates `2025-11-25` or `2024-11-05` (an unsupported version falls back to `2025-11-25`); `server/discover` returns the same list. Upstream's `2026-07-28` is not implemented |
-| Capabilities | tools, resources, prompts, skills extension `io.modelcontextprotocol/skills` (`directoryRead: false`), plus `tasks` (`list`, `cancel`, `requests.tools.call`) while a task watcher exists |
+| Capabilities | tools, resources, prompts, skills extension `io.modelcontextprotocol/skills` (`directoryRead: false`), plus `tasks` (`list`, `cancel`, `requests.tools.call`) for a session that uses task handles while a task watcher exists |
 | Images | `image` content blocks for `vb_screenshot` and `vb_read_waveform` |
 
-`initialize.instructions` (short, never built from client input; one extra line is
-appended when briefs are already waiting):
+`initialize.instructions` (short, never built from client input; the watch lines
+name the delivery method this session detected, and one extra line is appended
+when briefs are already waiting):
 
 > This server shares one managed bridge runtime with every DSH conversation. Call
 > `vb_status` first. Mutations affect other agents; `vb_stop` requires
@@ -301,7 +308,7 @@ appended when briefs are already waiting):
 | --- | --- | --- |
 | `readonly` | the 11 inspection tools | dashboards, reviewers, read-only agents |
 | `core` (default) | 35 tools: inspection + lifecycle + setup + execution + watch tasks | coding agents |
-| `extended` | core + 11 upstream-compatible domain verbs = 46 tools | agents doing schematic/layout/Spectre work |
+| `extended` | core + 11 upstream-compatible domain verbs = 46 tools (36 with the parity switch off) | agents doing schematic/layout/Spectre work |
 
 The profile is a server setting, not a client argument, so a client cannot self-upgrade.
 `tools/list` is filtered by both the profile and the token scope: a tool the caller may not
@@ -548,8 +555,10 @@ keeps working when it moves from upstream's server to this one.
 ### 5.10 Protocol behavior details
 
 * `tools/list`, `resources/list` and `prompts/list` are paginated (page size 50, base64url
-  offset cursor) and filtered by profile and scope; tools keep registry order. While a
-  watcher exists, the `vb_task_submit` entry carries `execution.taskSupport: "optional"`.
+  offset cursor) and filtered by profile and scope; tools keep registry order. A session
+  that `initialize` detected as `handles` sees `vb_task_submit` with
+  `execution.taskSupport: "required"`, and only the retrieval tools of its own delivery
+  method.
 * Unknown methods, tools and arguments are rejected before a handler runs: `-32601` for a
   method, `-32602` for an unknown tool, a scope the token lacks, an argument error (the
   list is in `data.errors`) or a task-augmented call on a tool that does not support it.

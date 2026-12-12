@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createFakeServer, createRequest, createWatchHarness, FINISHED, initialize, responseRecorder, until } from './mcp-fixtures.mjs'
+import { TASKS_CAPABILITY, createFakeServer, createRequest, createWatchHarness, FINISHED, initialize, responseRecorder, until } from './mcp-fixtures.mjs'
 
 const TASK_TOOLS = [
   'vb_task_submit',
@@ -15,22 +15,31 @@ const TASK_TOOLS = [
 ]
 
 const createHarness = createWatchHarness
+async function listNames(h, session, id = 2) {
+  return (await h.request(session, id, 'tools/list', {})).result.tools.map((tool) => tool.name)
+}
 
-test('the nine watch tools follow the profile and scope filters', async () => {
+test('the watch tools follow the profile and scope filters', async () => {
   const h = await createHarness()
   try {
     const init = await initialize(h.server)
-    const listed = (await h.request(init.session, 2, 'tools/list', {})).result.tools.map((tool) => tool.name)
-    for (const name of TASK_TOOLS) assert.ok(listed.includes(name), name)
+    // The default session holds a long-poll, so vb_task_briefs is not offered.
+    const listed = await listNames(h, init.session)
+    for (const name of TASK_TOOLS) {
+      if (name === 'vb_task_briefs') assert.ok(!listed.includes(name), name)
+      else assert.ok(listed.includes(name), name)
+    }
 
     await h.manager.store.update({ mcp: { profile: 'readonly' } })
-    const readonly = (await h.request(init.session, 3, 'tools/list', {})).result.tools.map((tool) => tool.name)
+    const readonly = await listNames(h, init.session, 3)
     for (const name of TASK_TOOLS) assert.ok(!readonly.includes(name), name)
 
     await h.manager.store.update({ mcp: { profile: 'core', scope: 'readOnly' } })
-    const core = (await h.request(init.session, 4, 'tools/list', {})).result.tools.map((tool) => tool.name)
-    assert.ok(core.includes('vb_task_briefs'))
+    const core = await listNames(h, init.session, 4)
+    assert.ok(core.includes('vb_task_list'))
+    assert.ok(core.includes('vb_task_status'))
     assert.ok(core.includes('vb_task_wait'))
+    assert.ok(core.includes('vb_task_ack'))
     assert.ok(!core.includes('vb_task_submit'))
     assert.ok(!core.includes('vb_task_cancel'))
     assert.ok(!core.includes('vb_task_sweep'))
@@ -48,8 +57,85 @@ test('the nine watch tools follow the profile and scope filters', async () => {
   }
 })
 
+test('initialize detects the one delivery method this client can use', async () => {
+  const h = await createHarness()
+  try {
+    // Task handles need both the version that has them and a client that declares them.
+    const handles = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
+    assert.deepEqual(handles.response.result.capabilities.tasks, TASKS_CAPABILITY.tasks)
+    assert.equal(handles.session.delivery, 'handles')
+    assert.match(handles.response.result.instructions, /tasks\/result/)
+    assert.ok(!handles.response.result.instructions.includes('vb_task_wait'))
+    const handleNames = await listNames(h, handles.session)
+    assert.ok(!handleNames.includes('vb_task_wait'))
+    assert.ok(!handleNames.includes('vb_task_briefs'))
+
+    // No tasks capability: the session holds a long-poll instead.
+    const waiting = await initialize(h.server)
+    assert.equal(waiting.response.result.capabilities.tasks, undefined)
+    assert.equal(waiting.session.delivery, 'wait')
+    assert.match(waiting.response.result.instructions, /vb_task_wait/)
+    assert.ok(!waiting.response.result.instructions.includes('vb_task_briefs'))
+    const waitNames = await listNames(h, waiting.session)
+    assert.ok(waitNames.includes('vb_task_wait'))
+    assert.ok(!waitNames.includes('vb_task_briefs'))
+
+    // A version without tasks falls back even when the client declares the capability.
+    const old = await initialize(h.server, undefined, { protocolVersion: '2024-11-05', capabilities: TASKS_CAPABILITY })
+    assert.equal(old.session.delivery, 'wait')
+    assert.equal(old.response.result.capabilities.tasks, undefined)
+
+    // The configured override wins over detection.
+    await h.manager.store.update({ mcp: { delivery: 'pull' } })
+    const pulling = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
+    assert.equal(pulling.session.delivery, 'pull')
+    const pullNames = await listNames(h, pulling.session)
+    assert.ok(pullNames.includes('vb_task_briefs'))
+    assert.ok(!pullNames.includes('vb_task_wait'))
+    assert.equal(pulling.response.result.capabilities.tasks, undefined)
+    // The submit stays; it just carries no task support in this mode.
+    const submit = (await h.request(pulling.session, 5, 'tools/list', {})).result.tools.find((tool) => tool.name === 'vb_task_submit')
+    assert.equal(submit.execution, undefined)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('a session is refused the tools of another delivery method', async () => {
+  const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
+  try {
+    const waiting = await initialize(h.server)
+    const briefs = await h.call(waiting.session, 'vb_task_briefs', {})
+    assert.equal(briefs.error.code, -32602)
+    assert.match(briefs.error.message, /not part of this session's wait delivery/)
+
+    const augmented = await h.request(waiting.session, 3, 'tools/call', {
+      name: 'vb_task_submit',
+      arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 } },
+      task: {},
+    })
+    assert.equal(augmented.error.code, -32602)
+    assert.match(augmented.error.message, /needs the handles delivery mode/)
+
+    const status = await h.request(waiting.session, 4, 'tasks/get', { taskId: 'task_x' })
+    assert.equal(status.error.code, -32601)
+    assert.match(status.error.message, /no method: tasks\/get/)
+
+    // A handles session has no other way to read a brief, so a plain submit is refused.
+    const handles = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
+    const plain = await h.call(handles.session, 'vb_task_submit', { kind: 'wait_for_resource' })
+    assert.equal(plain.error.code, -32602)
+    assert.match(plain.error.message, /task: \{\}/)
+    const wait = await h.call(handles.session, 'vb_task_wait', { wait_ms: 0 })
+    assert.equal(wait.error.code, -32602)
+    assert.match(wait.error.message, /tasks\/result/)
+  } finally {
+    await h.dispose()
+  }
+})
+
 test('a brief is claimed once and only its own lease acks it', async () => {
-  const h = await createHarness({ checker: () => FINISHED })
+  const h = await createHarness({ checker: () => FINISHED, delivery: 'pull' })
   try {
     const init = await initialize(h.server)
     const submitted = await h.call(init.session, 'vb_task_submit', {
@@ -190,7 +276,7 @@ test('at most four long-polls are held for one token', async () => {
 })
 
 test('a brief outlives its session and the next session claims it', async () => {
-  const h = await createHarness({ checker: () => FINISHED })
+  const h = await createHarness({ checker: () => FINISHED, delivery: 'pull' })
   try {
     const first = await initialize(h.server)
     const submitted = await h.call(first.session, 'vb_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
@@ -261,10 +347,13 @@ test('the task resources and the simulation-watch prompt are exposed', async () 
   }
 })
 
-test('every watch tool reports an unavailable watcher instead of failing the call', async () => {
+test('without a watcher the watch tools are not offered and every call says why', async () => {
   const { server } = createFakeServer()
   try {
     const init = await initialize(server)
+    const listed = (await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})).response.result.tools
+    for (const name of TASK_TOOLS) assert.ok(!listed.some((tool) => tool.name === name), name)
+
     const args = {
       vb_task_submit: { kind: 'wait_for_resource' },
       vb_task_list: {},
@@ -283,9 +372,27 @@ test('every watch tool reports an unavailable watcher instead of failing the cal
         'test-key',
         {},
       )
-      assert.equal(response.response.result.isError, true, name)
-      assert.match(response.response.result.content[0].text, /the task watcher is unavailable/, name)
+      assert.equal(response.response.error.code, -32602, name)
+      assert.match(response.response.error.message, /needs the task watcher/, name)
     }
+  } finally {
+    server.dispose()
+  }
+})
+
+test('a switched-off watcher is reported as disabled rather than unavailable', async () => {
+  const { server, manager } = createFakeServer()
+  try {
+    await manager.store.update({ taskWatcher: false })
+    const init = await initialize(server)
+    const response = await server.dispatch(
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'vb_task_list', arguments: {} } },
+      init.session,
+      'test-key',
+      {},
+    )
+    assert.equal(response.response.error.code, -32602)
+    assert.match(response.response.error.message, /switched off in the Virtuoso Bridge settings/)
   } finally {
     server.dispose()
   }
@@ -294,7 +401,7 @@ test('every watch tool reports an unavailable watcher instead of failing the cal
 test('a task-augmented submit returns a handle that follows the watch', async () => {
   const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
   try {
-    const init = await initialize(h.server)
+    const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
       name: 'vb_task_submit',
       arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 }, required_consecutive: 1 },
@@ -341,7 +448,7 @@ test('a task-augmented submit returns a handle that follows the watch', async ()
 test('tasks/result blocks until the watch satisfies the task', async () => {
   const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
   try {
-    const init = await initialize(h.server)
+    const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
       name: 'vb_task_submit',
       arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 }, required_consecutive: 1 },
@@ -367,7 +474,7 @@ test('tasks/result blocks until the watch satisfies the task', async () => {
 test('tasks/cancel stops the watch and refuses a handle that already finished', async () => {
   const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.9 } }) })
   try {
-    const init = await initialize(h.server)
+    const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
       name: 'vb_task_submit',
       arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 0.1 } },
@@ -397,7 +504,7 @@ test('tasks/cancel stops the watch and refuses a handle that already finished', 
 test('a rejected submit fails its handle and tasks/result returns the failure', async () => {
   const h = await createHarness()
   try {
-    const init = await initialize(h.server)
+    const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
       name: 'vb_task_submit',
       arguments: { kind: 'wait_for_simulation', path: 'checker.py' },
@@ -421,14 +528,19 @@ test('a rejected submit fails its handle and tasks/result returns the failure', 
 test('a handle belongs to its token and only a capable tool may be augmented', async () => {
   const h = await createHarness({ checker: () => FINISHED })
   try {
-    const init = await initialize(h.server)
+    const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     assert.deepEqual(init.response.result.capabilities.tasks, { list: {}, cancel: {}, requests: { tools: { call: {} } } })
 
     const listed = (await h.request(init.session, 2, 'tools/list', {})).result.tools
-    assert.deepEqual(listed.find((tool) => tool.name === 'vb_task_submit').execution, { taskSupport: 'optional' })
-    assert.equal(listed.find((tool) => tool.name === 'vb_task_wait').execution, undefined)
+    // A handles session has no other way to read a brief, so the submit must be augmented.
+    assert.deepEqual(listed.find((tool) => tool.name === 'vb_task_submit').execution, { taskSupport: 'required' })
+    assert.equal(listed.find((tool) => tool.name === 'vb_task_wait'), undefined)
 
-    const refused = await h.request(init.session, 3, 'tools/call', { name: 'vb_task_wait', arguments: { wait_ms: 0 }, task: {} })
+    const refused = await h.request(init.session, 3, 'tools/call', {
+      name: 'vb_task_ack',
+      arguments: { brief: 'brief_1', lease: 'lease_1' },
+      task: {},
+    })
     assert.equal(refused.error.code, -32602)
     assert.match(refused.error.message, /task-augmented/)
 
@@ -458,10 +570,11 @@ test('a handle belongs to its token and only a capable tool may be augmented', a
 test('without a watcher no task capability is advertised and tasks/* report it', async () => {
   const { server } = createFakeServer()
   try {
-    const init = await initialize(server)
+    // A client that declares tasks still gets no handles when there is no watcher to track.
+    const init = await initialize(server, undefined, { capabilities: TASKS_CAPABILITY })
     assert.equal(init.response.result.capabilities.tasks, undefined)
     const listed = (await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})).response.result.tools
-    assert.equal(listed.find((tool) => tool.name === 'vb_task_submit').execution, undefined)
+    assert.equal(listed.find((tool) => tool.name === 'vb_task_submit'), undefined)
 
     const augmented = await server.dispatch(
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'vb_task_submit', arguments: { kind: 'wait_for_resource' }, task: {} } },
@@ -469,11 +582,12 @@ test('without a watcher no task capability is advertised and tasks/* report it',
       'k',
       {},
     )
-    assert.equal(augmented.response.error.code, -32603)
-    assert.match(augmented.response.error.message, /task watcher is unavailable/)
+    assert.equal(augmented.response.error.code, -32602)
+    assert.match(augmented.response.error.message, /needs the task watcher/)
 
     const status = await server.dispatch({ jsonrpc: '2.0', id: 4, method: 'tasks/get', params: { taskId: 'task_x' } }, init.session, 'k', {})
     assert.equal(status.response.error.code, -32603)
+    assert.match(status.response.error.message, /task watcher is unavailable/)
   } finally {
     server.dispose()
   }
