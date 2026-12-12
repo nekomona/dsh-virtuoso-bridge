@@ -204,6 +204,7 @@
   }
 }</code></pre>
         <p>A tool is listed only when both the profile and the scope allow it. The default is <code>core</code> with <code>readOnly</code>; <code>standard</code> grants code execution in the venv and CIW, and <code>admin</code> adds connection, trust, install and cache actions. The full reference is in the <a href="https://github.com/nekomona/dsh-virtuoso-bridge/blob/main/docs/mcp-server.md">MCP guide</a>.</p>
+        <p>Issue <code>standard</code> and <code>admin</code> tokens only to trusted clients. When the profile permits, both can run Python and recurring simulation checkers with the plugin host’s OS permissions, without a DSH session sandbox or per-call approval. Use <code>readOnly</code> for inspection.</p>
 
         <h2 id="isolation">Isolation</h2>
         <p>A runtime must not inherit what you or another bridge installation saved earlier. The plugin enforces that at the process boundary. The connection-side rules are in <a href="connections.html#credentials">Credentials and authentication</a>.</p>

@@ -63,7 +63,7 @@
             <tbody>
               <tr><td><code>virtuoso_bridge_runtime</code></td><td>管理隧道、守护进程和已保存的服务器连接。</td><td>需要状态、启动/停止、健康测试、实例发现或守护进程部署时。</td></tr>
               <tr><td><code>virtuoso_bridge_api</code></td><td>描述并调用任意公开的 virtuoso-bridge 目标。</td><td>已知需要的 bridge 方法，希望做一次结构化调用时。</td></tr>
-              <tr><td><code>virtuoso_bridge_script</code></td><td>在全新的 Python 虚拟环境（venv）进程中运行 Python，可直接使用已连接客户端。</td><td>工作需要循环、多次调用、测量或持久化结果时。</td></tr>
+              <tr><td><code>virtuoso_bridge_script</code></td><td>在 DSH 沙箱中运行本地 Python，或按权限运行 bridge 脚本。</td><td>工作需要循环、多次调用、测量或持久化结果时。</td></tr>
               <tr><td><code>virtuoso_bridge_setup</code></td><td>安装、更新、诊断并配置隔离的 venv。</td><td>环境缺失、损坏，或你刻意改动过环境时。</td></tr>
             </tbody>
           </table>
@@ -184,7 +184,10 @@ virtuoso_bridge_api action=describe method=open_window</code></pre>
         <p><code>call</code> 可以带一行可选的 <code>description</code>，用作工具卡标签。每次调用都会渲染成与脚本运行相同的可展开代码卡。<code>execute_skill</code> 调用把 SKILL 源码显示为代码。其他调用显示参数。两张卡都带有 dsh-virtuoso-bridge 徽标。</p>
 
         <h2 id="script">脚本工具</h2>
-        <p><code>virtuoso_bridge_script</code> 在<strong>一个全新的 venv 进程</strong>里运行 Python，绝不在 sidecar 里运行。所以批处理脚本出错，也不会破坏连接。脚本使用 <code>connect()</code>、<code>emit()</code> 和 <code>result</code> 这套约定：</p>
+        <p>在只读或工作区可写模式下，<code>virtuoso_bridge_script</code> 每次都在新的 DSH 沙箱中运行本地 Python。省略 <code>runtime</code> 和 <code>connection</code>，不要启用 <code>connect</code>。本地脚本可使用 <code>emit()</code> 和 <code>result</code>，不会自动获得 bridge 客户端或 PDK 辅助函数。</p>
+        <p>返回 <code>DSH job</code> 时，在原会话用 <code>job_output</code> 读取结果，用 <code>job_kill</code> 取消。若无法注册会话任务，脚本会在沙箱中同步运行。<code>partial</code> 表示后端仅提供部分隔离。未捕获的 Python 异常会尽可能标出文件名、行号和出错语句。</p>
+        <p><strong>工作区可写模式：</strong>申请完全访问时，提供内联 <code>code</code>、明确的 <code>connection</code>（脚本也可改用 <code>runtime</code>）、<code>sandbox_permissions: "danger-full-access"</code> 和 <code>justification</code>。授权允许 Python 在本地沙箱外执行，不只是连接服务器。一次授权仅适用于一个脚本或一个周期性仿真监视任务。监视任务可能在重启后继续执行，直至完成、失败或取消。只读模式不支持此申请。</p>
+        <p>以下示例和任务管理说明适用于完全访问模式下的 bridge 脚本。</p>
         <div class="code-card">
           <header><span>脚本约定</span><span>PYTHON</span></header>
           <pre><code>import virtuoso_bridge as vb

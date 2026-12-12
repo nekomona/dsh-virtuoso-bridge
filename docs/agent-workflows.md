@@ -188,8 +188,7 @@ work will be revisited or grow: a relative `path` resolves against the Session
 working directory, so it names the file the ordinary file tools just wrote.
 
 1. Write `batch.py` in the workspace with the normal file tool.
-2. Run it with `path: "batch.py"`; each run copies the current file into a fresh
-   job directory.
+2. Run it with `path: "batch.py"`. Protected sessions read the file inside a fresh sandbox. Collect a DSH job with `job_output` and cancel it with `job_kill`. Full access bridge jobs copy the file into a job directory. For a workspace-write bridge request, use inline code instead; see the [script permission guide](plugin-guide.md#virtuoso_bridge_script).
 3. Edit the file after a failure or a measurement, then run it again; the next
    run reads the edited body.
 

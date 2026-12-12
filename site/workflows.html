@@ -149,7 +149,7 @@ print(results)               # closure_confirmed / still_mapped</code></pre>
         <p><code>virtuoso_bridge_script</code> action <code>run</code> takes exactly one source: inline <code>code</code>, or <code>path</code> to a Python file. Jobs are independent, so there is no fixed scratch script. Use whichever fits the call.</p>
         <ol>
           <li>Write <code>batch.py</code> in the workspace with the normal file tool.</li>
-          <li>Run it with <code>path: "batch.py"</code>. Each run copies the current file into a fresh job directory.</li>
+          <li>Run locally with <code>path: "batch.py"</code>. Protected sessions read the file inside the sandbox. Use <code>job_output</code> for DSH jobs. For workspace-write bridge approval, switch to <a href="agent-tools.html">inline code</a>.</li>
           <li>Edit the file after a failure or a measurement, then run it again. The next run reads the edited body.</li>
         </ol>
         <p>When you will revisit the script, this loop is usually cheaper than resending the body. The code stays reviewable in the workspace, and an edit does not resend the whole script. Inline code is simpler for a one-off probe.</p>

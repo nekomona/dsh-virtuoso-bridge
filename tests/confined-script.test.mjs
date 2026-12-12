@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerTools } from '../lib/tools.js'
+import { runnerEnvironment } from '../lib/confined-script.js'
+
+test('desktop runner retains Node mode without host secrets or Node options', () => {
+  const source = { ELECTRON_RUN_AS_NODE: '1', PATH: 'bin', NODE_OPTIONS: 'ignored', VB_SCRIPT_DAEMON_TOKEN: 'private' }
+  assert.deepEqual(runnerEnvironment(process.execPath, source), { PATH: 'bin', ELECTRON_RUN_AS_NODE: '1' })
+  assert.deepEqual(runnerEnvironment('other-runner', source), { PATH: 'bin' })
+})
 
 for (const mode of ['read-only', 'workspace-write']) {
   test(mode + ': provider receives session policy before any script read; no fallback', async () => {

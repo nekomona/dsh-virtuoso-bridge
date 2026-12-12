@@ -149,7 +149,7 @@ print(results)               # closure_confirmed / still_mapped</code></pre>
         <p><code>virtuoso_bridge_script</code> 的 <code>run</code> 动作只接受一种来源：内联 <code>code</code>，或指向 Python 文件的 <code>path</code>。job 相互独立，因此不存在固定的临时脚本。按调用选择合适的方式。</p>
         <ol>
           <li>用普通文件工具在工作区写入 <code>batch.py</code>。</li>
-          <li>用 <code>path: "batch.py"</code> 运行它。每次运行都会把当前文件复制到新的 job 目录。</li>
+          <li>用 <code>path: "batch.py"</code> 运行本地脚本。受保护会话在沙箱内读取文件，用 <code>job_output</code> 获取 DSH 任务结果。工作区可写模式申请 bridge 权限时须改用<a href="agent-tools.zh-CN.html">内联代码</a>。</li>
           <li>失败或测量后编辑文件，然后再次运行。下一次运行会读取编辑后的内容。</li>
         </ol>
         <p>如果这段脚本以后还要复用，这个循环通常比重发脚本体更省。代码留在工作区里可审查，改一处也不必重发整个脚本。一次性探测用内联代码更简单。</p>

@@ -204,6 +204,7 @@
   }
 }</code></pre>
         <p>只有工具集和授权范围都允许的工具才会出现在 <code>tools/list</code> 中。默认是 <code>core</code> + <code>readOnly</code>；<code>standard</code> 允许在 venv 和 CIW 中执行代码，<code>admin</code> 还允许连接、信任、安装和缓存操作。完整说明见 <a href="https://github.com/nekomona/dsh-virtuoso-bridge/blob/main/docs/mcp-server.md">MCP 指南</a>。</p>
+        <p>请仅向可信客户端发放 <code>standard</code> 或 <code>admin</code> 令牌。工具集允许时，两者均可运行 Python 和周期性仿真检查脚本，使用插件宿主的系统权限，不继承 DSH 会话的文件沙箱和逐次审批。仅查看信息请使用 <code>readOnly</code>。</p>
 
         <h2 id="isolation">隔离</h2>
         <p>运行时不能继承你或另一套 bridge 安装早先保存的内容。插件在进程边界上强制这一点。连接侧的规则见 <a href="connections.zh-CN.html#credentials">凭据与认证</a>。</p>

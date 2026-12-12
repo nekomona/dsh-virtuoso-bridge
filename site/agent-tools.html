@@ -63,7 +63,7 @@
             <tbody>
               <tr><td><code>virtuoso_bridge_runtime</code></td><td>Manage tunnels, daemons and saved server connections.</td><td>You need state, a start/stop, a health test, instance discovery or a daemon deployment.</td></tr>
               <tr><td><code>virtuoso_bridge_api</code></td><td>Describe and call any public virtuoso-bridge target.</td><td>You know the bridge method you need and want one structured call.</td></tr>
-              <tr><td><code>virtuoso_bridge_script</code></td><td>Run Python in a fresh virtual environment (venv) process with the client connected.</td><td>The work needs a loop, several calls, measurements or a persisted result.</td></tr>
+              <tr><td><code>virtuoso_bridge_script</code></td><td>Run local Python in a DSH sandbox or use an authorized bridge job.</td><td>The work needs a loop, several calls, measurements or a persisted result.</td></tr>
               <tr><td><code>virtuoso_bridge_setup</code></td><td>Install, update, diagnose and configure the isolated venv.</td><td>The environment is missing, broken or deliberately changed.</td></tr>
             </tbody>
           </table>
@@ -184,7 +184,10 @@ virtuoso_bridge_api action=describe method=open_window</code></pre>
         <p>A <code>call</code> can carry an optional one-line <code>description</code>, used as the tool-card label. Every call renders as the same expandable code card as a script run. An <code>execute_skill</code> call shows its SKILL source as code. Another call shows its arguments. Both carry the dsh-virtuoso-bridge badge.</p>
 
         <h2 id="script">Script tool</h2>
-        <p><code>virtuoso_bridge_script</code> runs Python in a <strong>new venv process</strong>, never in the sidecar. A bad batch therefore cannot break the connection. The script gets <code>connect()</code>, <code>emit()</code> and a <code>result</code> convention:</p>
+        <p>In read-only and workspace-write sessions, <code>virtuoso_bridge_script</code> runs local Python in a fresh DSH sandbox. Omit <code>runtime</code> and <code>connection</code> and leave <code>connect</code> off. Use <code>emit()</code> and <code>result</code> without an injected client or PDK helpers.</p>
+        <p>For a <code>DSH job</code>, use <code>job_output</code> or <code>job_kill</code> in the owning session. Without a registry or owner, the confined run is synchronous. The label <code>partial</code> means the backend provides incomplete isolation. Uncaught Python errors show the file, line number and failing statement when available.</p>
+        <p><strong>Workspace-write approval:</strong> supply inline <code>code</code>, one explicit <code>connection</code> (or <code>runtime</code> for scripts), <code>sandbox_permissions: "danger-full-access"</code> and a <code>justification</code>. This grants unrestricted local Python, not just a connection. Approval covers one script or one recurring simulation watch. A watch can continue after restart until completion, failure or cancellation. Read-only sessions cannot request this access.</p>
+        <p>The following example and job controls apply to managed bridge scripts in Full access.</p>
         <div class="code-card">
           <header><span>Script contract</span><span>PYTHON</span></header>
           <pre><code>import virtuoso_bridge as vb

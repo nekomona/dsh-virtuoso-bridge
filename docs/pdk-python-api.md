@@ -1,5 +1,7 @@
 # PDK helpers in scripts
 
+Managed bridge jobs expose the following helpers; sandboxed local runs do not inject them. See [script permissions](plugin-guide.md#virtuoso_bridge_script).
+
 The plugin's script tool (`virtuoso_bridge_script`) exposes the three PDK
 operations that upstream's MCP adapter provides, without requiring the MCP
 adapter:

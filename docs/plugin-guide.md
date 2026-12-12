@@ -401,13 +401,27 @@ Virtuoso Bridge badge.
 
 ### `virtuoso_bridge_script`
 
-Runs Python inside the plugin venv with the connected client available:
+The Python environment supplies dependencies. The DSH session policy determines which files a local script can access and whether the plugin supplies a bridge client.
+
+| Session policy | Local Python | Bridge scripts and simulation checkers |
+| --- | --- | --- |
+| Read-only | Fresh DSH sandbox | Unavailable |
+| Workspace-write | Fresh DSH sandbox | Explicit approval for each script or recurring watch |
+| Full access | Managed bridge job | Available without an extra prompt |
+
+**Local runs.** Omit `connection` and `runtime` and leave `connect` unset or false. Supply inline `code` or a file `path`. The worker reads files inside the sandbox and returns printed output and `result`. It does not inject a client or PDK helpers. For a `DSH job` ID, use `job_output` or `job_kill` in the owning session, not the bridge job controls. Without a job registry or owner the same confined run waits synchronously. A missing sandbox never triggers an unconfined retry.
+
+**Access requests.** In workspace-write, provide inline `code`, one explicit `connection` (or `runtime` for scripts), `sandbox_permissions: "danger-full-access"` and a nonempty `justification`. Approval grants unrestricted local Python, not just network access. A single script uses a fresh process. A simulation watch runs its checker immediately and may repeat after restart until it finishes, fails or is cancelled. Rejection is final for that request. Resource-only watches do not need Python approval.
+
+**Diagnostics.** The result reports the selected policy and backend enforcement level. Partial enforcement is not complete isolation. For an uncaught Python error, look for the script filename or `<inline>`, line number and source statement before the traceback. A runner failure before Python starts has no script line.
+
+**Connected example** (managed bridge execution):
 
 ```python
 result = {"windows": client.schematic.list_windows()}
 ```
 
-Behavior:
+Managed bridge job behavior:
 
 - `run` creates an action/job and returns `Running` with a job id if not finished.
 - `status` returns the full job snapshot.

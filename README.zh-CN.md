@@ -46,7 +46,7 @@ DeepSeek Harness 插件：后者负责把智能体接入 **Cadence Virtuoso** �
 | --- | --- |
 | `virtuoso_bridge_runtime` | 保存连接、发现守护进程、信任主机密钥、启停托管隧道、部署 CIW setup |
 | `virtuoso_bridge_api` | 描述并调用任意 Python 对象：schematic、layout、library、symbol、Maestro、Spectre |
-| `virtuoso_bridge_script` | 在隔离 venv 中批量运行 Python，可内联代码或指向工作区文件 |
+| `virtuoso_bridge_script` | 受保护会话在 DSH 沙箱中运行本地 Python；工作区可写模式可申请一次完全访问来运行 bridge 脚本。[权限说明](site/agent-tools.zh-CN.html) |
 | `virtuoso_bridge_setup` | 从内置、本地或 git 源安装、修复并诊断该 venv，管理缓存 |
 | `virtuoso_bridge_watch_*` | 提交监视（`wait_for_resource` 或 `wait_for_simulation`）、列出与取消任务、认领并确认 brief、执行过期检查与带外通知器 |
 

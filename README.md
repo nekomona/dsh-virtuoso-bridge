@@ -55,7 +55,7 @@ is left to the user:
 | --- | --- |
 | `virtuoso_bridge_runtime` | Saves connections, discovers daemons, trusts host keys, starts and stops the managed tunnel, deploys the CIW setup |
 | `virtuoso_bridge_api` | Describes and calls any Python object: schematics, layouts, libraries, symbols, Maestro, Spectre |
-| `virtuoso_bridge_script` | Runs batched Python in the isolated venv, inline or from a workspace file |
+| `virtuoso_bridge_script` | Run local Python in a DSH sandbox in protected sessions. Workspace-write can request one unconfined bridge run. [Permissions](docs/plugin-guide.md#virtuoso_bridge_script) |
 | `virtuoso_bridge_setup` | Installs, repairs and diagnoses that venv from the bundled, local or git source, and manages caches |
 | `virtuoso_bridge_watch_*` | Submits a watch (`wait_for_resource` or `wait_for_simulation`), lists and cancels tasks, claims and acks briefs, runs the stale check and the out-of-band notifier |
 
