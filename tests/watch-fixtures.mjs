@@ -5,7 +5,7 @@ import { TaskLedger } from '../lib/watch/ledger.js'
 import { WatchScheduler } from '../lib/watch/scheduler.js'
 
 /** Records timers instead of arming them, so a test never sleeps. */
-function createTimerSink() {
+export function createTimerSink() {
   const timers = []
   return {
     timers,
