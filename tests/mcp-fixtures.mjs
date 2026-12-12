@@ -6,6 +6,25 @@ import { McpServer } from '../lib/mcp/server.js'
 import { createTaskWatcher } from '../lib/watch/index.js'
 import { createTimerSink } from './watch-fixtures.mjs'
 
+/** The DSH credentials service, as the plugin sees it: records keyed by a path, each built by a callback. */
+export function createFakeCredentials() {
+  const records = new Map()
+  return {
+    records,
+    async readRecord(key) {
+      return records.get(key)
+    },
+    async modifyRecord(key, build) {
+      const record = await build()
+      records.set(key, record)
+      return record
+    },
+    async deleteRecord(key) {
+      return records.delete(key)
+    },
+  }
+}
+
 export function createFakeManager(overrides = {}) {
   const storeData = {
     mcp: { enabled: true, profile: 'extended', scope: 'admin', tokens: [] },
@@ -28,6 +47,7 @@ export function createFakeManager(overrides = {}) {
   const calls = { startRuntime: 0, stopRuntime: 0, callApi: 0, runScript: 0 }
   const manager = {
     store,
+    credentials: createFakeCredentials(),
     setup: { instructionsDir: process.cwd() + '/docs' },
     actions: new Map(),
     calls,

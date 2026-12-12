@@ -99,7 +99,7 @@ window.__ModuleLoader__.load({
       'mcp.scope.admin': 'Admin',
       'mcp.endpoint': 'Endpoint',
       'mcp.tokens': 'Issued tokens',
-      'mcp.tokensHint': 'One line per token, with its own name, toolset and access; the sessions it opened fold out underneath.',
+      'mcp.tokensHint': 'One line per token, with its own name, toolset and access; Show reveals its secret, and the sessions it opened fold out underneath.',
       'mcp.noTokens': 'No token issued yet.',
       'mcp.tokenCreate': 'Issue token',
       'mcp.tokenName': 'Name',
@@ -112,7 +112,12 @@ window.__ModuleLoader__.load({
       'mcp.created': 'Created',
       'mcp.edit': 'Edit',
       'mcp.invalidate': 'Invalidate',
-      'mcp.tokenOnce': 'A token secret is shown only once, when it is issued.',
+      'mcp.show': 'Show',
+      'mcp.hide': 'Hide',
+      'mcp.newSecret': 'New secret',
+      'mcp.secretMissing': 'This token was issued before its secret was stored, so it cannot be shown. Issue a new secret for it.',
+      'mcp.secretHidden': 'Show the token first to copy it.',
+      'mcp.jsonHidden': 'Show the token first: a configuration without its key is of little use.',
       'mcp.copy': 'Copy',
       'mcp.copyJson': 'Copy JSON',
       'mcp.copied': 'Copied',
@@ -486,7 +491,7 @@ window.__ModuleLoader__.load({
       'mcp.scope.admin': '管理',
       'mcp.endpoint': '端点',
       'mcp.tokens': '已签发令牌',
-      'mcp.tokensHint': '每行一个令牌，拥有各自的名称、工具集与访问范围；它建立的会话折叠在下方。',
+      'mcp.tokensHint': '每行一个令牌，拥有各自的名称、工具集与访问范围；点击“显示”可查看密钥，它建立的会话折叠在下方。',
       'mcp.noTokens': '尚未签发令牌。',
       'mcp.tokenCreate': '签发令牌',
       'mcp.tokenName': '名称',
@@ -499,7 +504,12 @@ window.__ModuleLoader__.load({
       'mcp.created': '创建于',
       'mcp.edit': '编辑',
       'mcp.invalidate': '作废',
-      'mcp.tokenOnce': '令牌密钥只在签发时显示一次。',
+      'mcp.show': '显示',
+      'mcp.hide': '隐藏',
+      'mcp.newSecret': '新密钥',
+      'mcp.secretMissing': '该令牌签发时没有保存密钥，因此无法显示。可为它签发一个新密钥。',
+      'mcp.secretHidden': '请先显示令牌再复制。',
+      'mcp.jsonHidden': '请先显示令牌：没有密钥的配置几乎没有用处。',
       'mcp.copy': '复制',
       'mcp.copyJson': '复制 JSON',
       'mcp.copied': '已复制',
@@ -971,11 +981,13 @@ window.__ModuleLoader__.load({
 .vb-settings>.vb-order-watcher{order:5}
 .vb-settings>.vb-order-mcp{order:6}
 .vb-settings>.vb-order-activity{order:7}
-.vb-token-grid{display:grid;grid-template-columns:minmax(96px,1.3fr) minmax(92px,1fr) minmax(92px,1fr) minmax(108px,1.1fr) auto auto auto;gap:6px 8px;align-items:center;min-width:0;overflow-x:auto}
+.vb-token-grid{display:grid;grid-template-columns:minmax(96px,1.3fr) minmax(92px,1fr) minmax(92px,1fr) minmax(150px,1.6fr) auto auto auto;gap:6px 8px;align-items:center;min-width:0;overflow-x:auto}
 .vb-token-grid .vb-input{min-height:26px;padding:3px 6px}
 .vb-token-name{display:flex;align-items:center;gap:6px;min-width:0}
 .vb-token-name .vb-token-edit{opacity:0;transition:opacity var(--vb-dur) var(--vb-ease)}
 .vb-token-name:hover .vb-token-edit,.vb-token-name:focus-within .vb-token-edit{opacity:1}
+.vb-token-secret{display:flex;align-items:center;gap:6px;min-width:0}
+.vb-token-secret .vb-btn{flex:none}
 .vb-token-activity{grid-column:1/-1;min-width:0;margin:0 0 2px 16px;padding-left:8px;border-left:1px solid var(--dsw-alias-border-l1)}
 .vb-token-activity-head{display:flex;align-items:center;gap:6px;width:100%;min-width:0;padding:2px 0;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;text-align:left;cursor:pointer}
 .vb-token-activity-head:hover{color:var(--dsw-alias-label-primary)}
@@ -3580,7 +3592,8 @@ window.__ModuleLoader__.load({
         const [draft, setDraft] = React.useState(null)
         const [editing, setEditing] = React.useState(null)
         const [token, setToken] = React.useState('')
-        const [mcpIssued, setMcpIssued] = React.useState(null)
+        const [mcpSecrets, setMcpSecrets] = React.useState({})
+        const [mcpUnstored, setMcpUnstored] = React.useState({})
         const [mcpCopied, setMcpCopied] = React.useState('')
         const [clearToken, setClearToken] = React.useState(false)
         const [diagnosis, setDiagnosis] = React.useState(null)
@@ -3653,12 +3666,28 @@ window.__ModuleLoader__.load({
         const setMcp = async (patch) => { await invoke('mcp.configure', patch) }
         const createMcpToken = async () => {
           const result = await invoke('mcp.token.create', {})
-          if (result?.token) setMcpIssued({ id: result.id, token: result.token })
+          if (result?.token) setMcpSecrets((current) => ({ ...current, [result.id]: result.token }))
         }
         const configureMcpToken = async (id, patch) => { await invoke('mcp.token.configure', { id, ...patch }) }
+        const forgetMcpSecret = (id) => {
+          setMcpSecrets((current) => { const next = { ...current }; delete next[id]; return next })
+          setMcpUnstored((current) => { const next = { ...current }; delete next[id]; return next })
+        }
+        const showMcpSecret = async (id) => {
+          const result = await invoke('mcp.token.reveal', { id })
+          if (result?.token) setMcpSecrets((current) => ({ ...current, [id]: result.token }))
+          // A secret the service no longer holds is a dead end: offer a new one instead.
+          else setMcpUnstored((current) => ({ ...current, [id]: true }))
+        }
+        const reissueMcpSecret = async (id) => {
+          const result = await invoke('mcp.token.reissue', { id })
+          if (!result?.token) return
+          setMcpSecrets((current) => ({ ...current, [id]: result.token }))
+          setMcpUnstored((current) => { const next = { ...current }; delete next[id]; return next })
+        }
         const revokeMcpToken = async (id) => {
           await invoke('mcp.token.revoke', { id })
-          setMcpIssued((current) => (current && current.id === id ? null : current))
+          forgetMcpSecret(id)
         }
         const closeMcpSession = async (id) => { await invoke('mcp.sessions.close', { id }) }
         const mcpConfigFor = (secret) =>
@@ -4689,7 +4718,6 @@ window.__ModuleLoader__.load({
                   h(Button, { disabled: Boolean(busy), onClick: createMcpToken }, label('mcp.tokenCreate')),
                 ),
                 h('div', { className: 'vb-muted' }, label('mcp.tokensHint')),
-                mcpIssued ? h('div', { className: 'vb-muted' }, label('mcp.tokenOnce')) : null,
                 mcpTokens.length
                   ? h(
                       'div',
@@ -4702,7 +4730,8 @@ window.__ModuleLoader__.load({
                       h('span', { className: 'vb-label', 'aria-hidden': true }),
                       h('span', { className: 'vb-label', 'aria-hidden': true }),
                       mcpTokens.map((issued) => {
-                        const secret = mcpIssued && mcpIssued.id === issued.id ? mcpIssued.token : ''
+                        const secret = mcpSecrets[issued.id] || ''
+                        const revealable = issued.revealable === true && !mcpUnstored[issued.id]
                         const created = label('mcp.created') + ' ' + new Date(issued.createdAt).toLocaleString()
                         const lastUsed = issued.lastUsedAt
                           ? ' · ' + label('mcp.tokenLastUsed') + ' ' + new Date(issued.lastUsedAt).toLocaleString()
@@ -4742,16 +4771,36 @@ window.__ModuleLoader__.load({
                             ),
                           ),
                           h(
-                            'span',
-                            { className: 'vb-mono vb-muted vb-ellipsis', key: issued.id + ':token' },
-                            issued.masked || '........' + (issued.keyHint || ''),
+                            'div',
+                            { className: 'vb-token-secret', key: issued.id + ':token' },
+                            h(
+                              'span',
+                              { className: 'vb-mono vb-muted vb-ellipsis', title: secret || undefined },
+                              secret || issued.masked || '........' + (issued.keyHint || ''),
+                            ),
+                            h(
+                              Button,
+                              {
+                                disabled: Boolean(busy) || !revealable,
+                                title: revealable ? undefined : label('mcp.secretMissing'),
+                                onClick: () => (secret ? forgetMcpSecret(issued.id) : showMcpSecret(issued.id)),
+                              },
+                              label(secret ? 'mcp.hide' : 'mcp.show'),
+                            ),
+                            revealable
+                              ? null
+                              : h(
+                                  Button,
+                                  { disabled: Boolean(busy), onClick: () => reissueMcpSecret(issued.id) },
+                                  label('mcp.newSecret'),
+                                ),
                           ),
                           h(
                             Button,
                             {
                               key: issued.id + ':copy',
                               disabled: Boolean(busy) || !secret,
-                              title: secret ? undefined : label('mcp.tokenOnce'),
+                              title: secret ? undefined : label('mcp.secretHidden'),
                               onClick: () => copyMcp(issued.id + ':copy', secret),
                             },
                             mcpCopied === issued.id + ':copy' ? label('mcp.copied') : label('mcp.copy'),
@@ -4760,7 +4809,8 @@ window.__ModuleLoader__.load({
                             Button,
                             {
                               key: issued.id + ':json',
-                              disabled: Boolean(busy),
+                              disabled: Boolean(busy) || !secret,
+                              title: secret ? undefined : label('mcp.jsonHidden'),
                               onClick: () => copyMcp(issued.id + ':json', mcpConfigFor(secret)),
                             },
                             mcpCopied === issued.id + ':json' ? label('mcp.copied') : label('mcp.copyJson'),

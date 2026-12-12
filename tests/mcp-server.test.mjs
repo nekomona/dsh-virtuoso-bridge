@@ -152,6 +152,81 @@ test('revoking one token closes its sessions and leaves the other tokens alone',
   server.dispose()
 })
 
+test('an issued secret is stored, so the panel can show it again', async () => {
+  const { server, manager } = createFakeServer()
+  const issued = await issueToken(server, { name: 'reviewer' })
+  assert.equal((await server.admin('mcp.status')).tokens[0].revealable, true)
+  // The settings file keeps the hash; only the credentials service keeps the secret.
+  assert.equal(JSON.stringify(manager.store.snapshot().mcp.tokens).includes(issued.token), false)
+  assert.equal(manager.credentials.records.get('virtuoso-bridge/mcp-token/' + issued.id).payload.token, issued.token)
+
+  const shown = await server.admin('mcp.token.reveal', { id: issued.id })
+  assert.equal(shown.id, issued.id)
+  assert.equal(shown.token, issued.token)
+  assert.equal(shown.config.mcpServers['vbridge-dsh'].headers.Authorization, 'Bearer ' + issued.token)
+  await assert.rejects(() => server.admin('mcp.token.reveal', { id: 'tok_missing' }), /unknown access token tok_missing/)
+  server.dispose()
+})
+
+test('a secret that was never stored cannot be shown, and neither can one without the credentials service', async () => {
+  const { server, manager } = createFakeServer()
+  const issued = await issueToken(server, { name: 'legacy' })
+  // What an earlier release wrote: a hashed record, and no stored secret.
+  const legacy = { ...manager.store.snapshot().mcp.tokens[0] }
+  delete legacy.revealable
+  await manager.store.update({ mcp: { tokens: [legacy] } })
+  manager.credentials.records.clear()
+  assert.equal((await server.admin('mcp.status')).tokens[0].revealable, false)
+  await assert.rejects(() => server.admin('mcp.token.reveal', { id: issued.id }), /the secret of this token is not stored/)
+  // It still authenticates: only its secret is gone.
+  assert.ok((await openSession(server, issued.token)).sessionId)
+  server.dispose()
+
+  const offline = createFakeServer(createFakeManager({ credentials: undefined }))
+  const hidden = await issueToken(offline.server)
+  assert.equal((await offline.server.admin('mcp.status')).tokens[0].revealable, false)
+  await assert.rejects(() => offline.server.admin('mcp.token.reveal', { id: hidden.id }), /credentials service is unavailable/)
+  assert.ok((await openSession(offline.server, hidden.token)).sessionId)
+  offline.server.dispose()
+})
+
+test('a new secret keeps the token and drops what the old secret opened', async () => {
+  const { server } = createFakeServer()
+  const issued = await issueToken(server, { name: 'reviewer', profile: 'extended', scope: 'admin' })
+  const opened = await openSession(server, issued.token)
+  const before = (await server.admin('mcp.status')).tokens[0]
+
+  const fresh = await server.admin('mcp.token.reissue', { id: issued.id })
+  assert.equal(fresh.id, issued.id)
+  assert.notEqual(fresh.token, issued.token)
+  const after = fresh.tokens[0]
+  assert.equal(after.name, 'reviewer')
+  assert.equal(after.profile, 'extended')
+  assert.equal(after.scope, 'admin')
+  assert.equal(after.createdAt, before.createdAt)
+  assert.equal(after.revealable, true)
+  assert.deepEqual(after.sessions, [])
+
+  const stale = await postJson(server, { jsonrpc: '2.0', id: 1, method: 'ping' }, { headers: { authorization: 'Bearer ' + issued.token } })
+  assert.equal(stale.status, 401)
+  const orphan = await postJson(server, { jsonrpc: '2.0', id: 1, method: 'ping' }, { headers: { authorization: 'Bearer ' + fresh.token, 'mcp-session-id': opened.sessionId } })
+  assert.equal(orphan.status, 404)
+  assert.ok((await openSession(server, fresh.token)).sessionId)
+  assert.equal((await server.admin('mcp.token.reveal', { id: issued.id })).token, fresh.token)
+  await assert.rejects(() => server.admin('mcp.token.reissue', { id: 'tok_missing' }), /unknown access token tok_missing/)
+  server.dispose()
+})
+
+test('revoking a token drops its stored secret', async () => {
+  const { server, manager } = createFakeServer()
+  const issued = await issueToken(server)
+  assert.equal(manager.credentials.records.size, 1)
+  await server.admin('mcp.token.revoke', { id: issued.id })
+  assert.equal(manager.credentials.records.size, 0)
+  await assert.rejects(() => server.admin('mcp.token.reveal', { id: issued.id }), /unknown access token/)
+  server.dispose()
+})
+
 test('a session belongs to the token that opened it', async () => {
   const { server } = createFakeServer()
   const first = await issueToken(server, { name: 'first' })

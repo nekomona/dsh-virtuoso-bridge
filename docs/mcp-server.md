@@ -12,19 +12,26 @@ no second runtime to configure.
 3. Press **Enable**.
 4. Choose the **default tool profile** and the **default authorization scope**;
    a newly issued token inherits both.
-5. Press **Issue token** and copy the token from its line while this page still
-   holds it. The token is stored hashed and cannot be shown again.
+5. Press **Issue token**; the new line shows its secret at once. The settings
+   file keeps only the hash, while the secret itself is held by the DSH
+   credentials service, so **Show** can bring it back later.
 
 The **Issued tokens** list at the bottom of the card is a grid with one line
 per token, under shared headers: the name, its own toolset and access, the
 token with its middle replaced by dots, then **Copy**, **Copy JSON** and
-**Invalidate**. A token nobody named is shown under the client name its first
-session reported, or else under the last four characters of its key. Hovering
-the name reveals **Edit**, and a double click on it does the same; **Enter**
-finishes the edit. A token that opened a session carries an indented
-**Activities** line underneath, which folds out the sessions it opened.
-**Invalidate** drops that token and closes its sessions; a session's **Close**
-ends that session alone.
+**Invalidate**. **Show** replaces the dotted token with its secret and turns
+into **Hide**; while a token is hidden, **Copy** and **Copy JSON** are off,
+because a client configuration without its key is of little use. A token
+issued before its secret was stored, or while the credentials plugin was off,
+cannot be shown: its **Show** is disabled and the line offers **New secret**
+instead, which re-issues a secret for that same token, keeps its name, toolset
+and access, and closes the sessions the old secret opened. A token nobody
+named is shown under the client name its first session reported, or else under
+the last four characters of its key. Hovering the name reveals **Edit**, and a
+double click on it does the same; **Enter** finishes the edit. A token that
+opened a session carries an indented **Activities** line underneath, which
+folds out the sessions it opened. **Invalidate** drops that token, its stored
+secret and its sessions; a session's **Close** ends that session alone.
 
 Two switches in the configuration panel change what an agent sees:
 
@@ -461,9 +468,9 @@ waiting, so a reconnect self-heals.
 ## Security
 
 - Loopback only: a non-loopback peer is rejected even with a valid token.
-- Bearer tokens, stored hashed; issue, name, re-scope and revoke them from the
-  card. A token is shown once, and each one grants only its own profile and
-  scope.
+- Bearer tokens, stored hashed in the settings file, with the secret itself in
+  the DSH credentials service; issue, name, re-scope, show and revoke them from
+  the card. Each one grants only its own profile and scope.
 - Browser cross-site requests are not accepted; this endpoint is for local
   processes, not web pages.
 - `admin` operations are the substitute for DSH permission cards; grant it only

@@ -499,23 +499,28 @@ a local Streamable HTTP MCP endpoint:
 2. Press **Enable**, then choose the **default tool profile** (`readonly`,
    `core`, `extended`) and the **default authorization scope** (`readOnly`,
    `standard`, `admin`); a newly issued token inherits both.
-3. Press **Issue token**; the new line can copy the token and the generated
-   client configuration while this page holds them (the server stores only a
-   hash).
+3. Press **Issue token**; the new line shows its secret at once, and **Show**
+   brings it back later (the settings file keeps only the hash, the DSH
+   credentials service keeps the secret).
 4. Paste the configuration into the MCP client. The endpoint is
    `http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp` with an
    `Authorization: Bearer <token>` header.
 5. The **Issued tokens** list at the bottom of the card is a grid with one line
    per token under shared headers: name, toolset, access, the token with its
    middle replaced by dots, then **Copy**, **Copy JSON** and **Invalidate**.
-   Hovering the name reveals **Edit**, a double click on it does the same, and
-   **Enter** finishes the edit. A token that opened a session carries an
-   indented **Activities** line that folds out those sessions, each with a
-   **Close** button. **Invalidate** drops that token and its sessions. A
-   token nobody named is shown under the client name its first session
-   reported, or the last four characters of its key. A tool is listed only when
-   both the profile and the scope of the calling token allow it, and
-   `vbridge_status` tells the client which tools are gated and what unlocks them.
+   **Show** reveals the secret and turns into **Hide**; while a token is hidden,
+   **Copy** and **Copy JSON** are off. A token whose secret was never stored
+   cannot be shown: its **Show** is disabled and the line offers **New secret**,
+   which re-issues a secret for that same token and closes the sessions the old
+   one opened. Hovering the name reveals **Edit**, a double click on it does
+   the same, and **Enter** finishes the edit. A token that opened a session
+   carries an indented **Activities** line that folds out those sessions, each
+   with a **Close** button. **Invalidate** drops that token, its stored secret
+   and its sessions. A token nobody named is shown under the client name its
+   first session reported, or the last four characters of its key. A tool is
+   listed only when both the profile and the scope of the calling token allow
+   it, and `vbridge_status` tells the client which tools are gated and what
+   unlocks them.
 6. Uncheck **Also offer the stock MCP tool names** to drop the ten verbs that
    exist only to mirror the upstream MCP server's tool list; `extended` then
    lists 36 tools instead of 46.

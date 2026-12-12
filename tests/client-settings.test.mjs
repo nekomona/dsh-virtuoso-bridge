@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs'
 const CLIENT_SOURCE = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
 const NOW = 1_700_000_000_000
 const ROTATED = 'tok_test'
+const STORED = 'stored-secret'
+const REISSUED = 'reissued-secret'
 
 /** A stable path segment: a component's source would make every path unreadable. */
 const nameOf = (type) => (typeof type === 'function' ? type.name || 'component' : String(type))
@@ -224,6 +226,7 @@ function createState(overrides = {}) {
           displayName: 'reviewer',
           keyHint: '9f2c',
           masked: '9f2c........ab12',
+          revealable: true,
           profile: 'core',
           scope: 'readOnly',
           createdAt: NOW - 60_000,
@@ -238,6 +241,7 @@ function createState(overrides = {}) {
           displayName: 'qoder',
           keyHint: 'ab12',
           masked: 'cd34........ab12',
+          revealable: false,
           profile: 'extended',
           scope: 'admin',
           createdAt: NOW - 30_000,
@@ -300,6 +304,7 @@ async function createHarness(stateOverrides = {}) {
           displayName: 'ew12',
           keyHint: 'ew12',
           masked: 'ew12........ew12',
+          revealable: true,
           profile: 'extended',
           scope: 'admin',
           createdAt: NOW,
@@ -308,6 +313,26 @@ async function createHarness(stateOverrides = {}) {
         })
         return { ok: true, status: 200, json: async () => ({ ok: true, result: { id: 'tok_new', token: ROTATED } }) }
       }
+      if (call.action === 'mcp.token.reveal') {
+        const row = state.mcp.tokens.find((token) => token.id === call.payload.id)
+        // A row the service no longer has a secret for answers the way the server does.
+        if (!row || row.revealable !== true || row.unstored) {
+          return {
+            ok: false,
+            status: 500,
+            json: async () => ({ ok: false, error: { message: 'the secret of this token is not stored; issue a new secret for it' } }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, result: { id: row.id, token: STORED } }) }
+      }
+      if (call.action === 'mcp.token.reissue') {
+        const row = state.mcp.tokens.find((token) => token.id === call.payload.id)
+        if (row) {
+          row.revealable = true
+          row.unstored = false
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, result: { id: call.payload.id, token: REISSUED } }) }
+      }
     }
     if (target.includes('/bootstrap')) return { ok: true, status: 200, json: async () => ({ ok: true }) }
     return { ok: true, status: 200, json: async () => ({ ok: true, state }) }
@@ -315,6 +340,7 @@ async function createHarness(stateOverrides = {}) {
 
   return {
     calls,
+    state,
     /** The page needs one render to open the state channel, one to read it and one to build its draft. */
     async draw() {
       let rendered
@@ -528,7 +554,7 @@ test('the sessions of a token fold out under it', async () => {
   }
 })
 
-test('with no token issued the list says so and issuing one shows it once', async () => {
+test('with no token issued the list says so and issuing one shows its secret', async () => {
   const h = await createHarness({ mcp: { ...createState().mcp, tokens: [], sessions: [], tokenSet: false } })
   try {
     let rendered = await h.open('MCP server')
@@ -543,12 +569,14 @@ test('with no token issued the list says so and issuing one shows it once', asyn
 
     rendered = await h.draw()
     assert.equal(rendered.buttons.filter((button) => button.text === 'Invalidate').length, 1, rendered.text)
+    // The secret a fresh token answers with is shown right away.
+    assert.ok(rendered.words.includes(ROTATED), rendered.text)
   } finally {
     await h.dispose()
   }
 })
 
-test('a token line copies its secret and its client configuration', async () => {
+test('a token line shows its stored secret, and copies it and its configuration', async () => {
   const clipboard = []
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   Object.defineProperty(globalThis, 'navigator', {
@@ -558,34 +586,78 @@ test('a token line copies its secret and its client configuration', async () => 
   const h = await createHarness()
   try {
     let rendered = await h.open('MCP server')
-    const issue = rendered.buttons.find((button) => button.text.includes('Issue token'))
-    assert.ok(issue, rendered.text)
-    issue.onClick()
-    await settle()
-    rendered = await h.draw()
+    assert.equal(rendered.text.includes(STORED), false, rendered.text)
+    // A hidden secret cannot be copied, and a configuration without its key is of little use.
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Copy').every((button) => button.disabled), true, rendered.text)
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Copy JSON').every((button) => button.disabled), true, rendered.text)
 
-    // The secret is never written out; only the copy button carries it.
-    assert.equal(rendered.text.includes(ROTATED), false, rendered.text)
-    assert.ok(rendered.words.includes('A token secret is shown only once, when it is issued.'), rendered.text)
+    rendered.buttons.find((button) => button.text === 'Show').onClick()
+    await settle()
+    assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.reveal', payload: { id: 'tok_a' } })
+    rendered = await h.draw()
+    assert.ok(rendered.words.includes(STORED), rendered.text)
 
     const copies = rendered.buttons.filter((button) => button.text === 'Copy')
-    assert.equal(copies.length, 3, rendered.text)
-    // Only the token this page just issued still has a secret to copy.
-    assert.equal(copies[0].disabled, true)
-    assert.equal(copies.at(-1).disabled, false)
-
     const jsons = rendered.buttons.filter((button) => button.text === 'Copy JSON')
-    copies.at(-1).onClick()
-    jsons.at(-1).onClick()
+    assert.equal(copies[0].disabled, false, rendered.text)
+    assert.equal(copies[1].disabled, true, 'the token that stayed hidden still copies nothing')
+    assert.equal(jsons[0].disabled, false, rendered.text)
+    copies[0].onClick()
     jsons[0].onClick()
-    assert.equal(clipboard[0], ROTATED)
+    assert.equal(clipboard[0], STORED)
     assert.ok(clipboard[1].includes('"mcpServers"'), clipboard[1])
-    assert.ok(clipboard[1].includes('Bearer ' + ROTATED), clipboard[1])
-    // A token whose secret is gone still yields the configuration, to be filled in.
-    assert.ok(clipboard[2].includes('Bearer <token>'), clipboard[2])
+    assert.ok(clipboard[1].includes('Bearer ' + STORED), clipboard[1])
+
+    rendered.buttons.find((button) => button.text === 'Hide').onClick()
+    rendered = await h.draw()
+    assert.equal(rendered.text.includes(STORED), false, rendered.text)
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Copy').every((button) => button.disabled), true, rendered.text)
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Copy JSON').every((button) => button.disabled), true, rendered.text)
   } finally {
     await h.dispose()
     if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator)
     else delete globalThis.navigator
+  }
+})
+
+test('a token whose secret was never stored cannot be shown, only reissued', async () => {
+  const h = await createHarness()
+  try {
+    let rendered = await h.open('MCP server')
+    const shows = rendered.buttons.filter((button) => button.text === 'Show')
+    assert.equal(shows.length, 2, rendered.text)
+    assert.equal(shows[0].disabled, false, rendered.text)
+    assert.equal(shows[1].disabled, true, 'the token that stored no secret cannot show one')
+
+    const fresh = rendered.buttons.filter((button) => button.text === 'New secret')
+    assert.equal(fresh.length, 1, rendered.text)
+    fresh[0].onClick()
+    await settle()
+    assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.reissue', payload: { id: 'tok_b' } })
+
+    rendered = await h.draw()
+    assert.ok(rendered.words.includes(REISSUED), rendered.text)
+    assert.equal(rendered.buttons.filter((button) => button.text === 'New secret').length, 0, rendered.text)
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Hide').length, 1, rendered.text)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('a secret the credentials service no longer holds offers a new one', async () => {
+  const h = await createHarness()
+  try {
+    h.state.mcp.tokens[0].unstored = true
+    let rendered = await h.open('MCP server')
+    rendered.buttons.find((button) => button.text === 'Show').onClick()
+    await settle()
+    assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.reveal', payload: { id: 'tok_a' } })
+
+    rendered = await h.draw()
+    // The failed show leaves no dead end: the line now offers a new secret.
+    assert.equal(rendered.buttons.filter((button) => button.text === 'New secret').length, 2, rendered.text)
+    assert.equal(rendered.buttons.filter((button) => button.text === 'Show').every((button) => button.disabled), true, rendered.text)
+  } finally {
+    await h.dispose()
   }
 })

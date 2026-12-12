@@ -41,8 +41,9 @@ is left to the user:
   server for other agents. Every access token carries its own name, tool
   profile and authorization scope, the watch tasks are exposed as
   `vbridge_task_*` with task handles and a notification stream, and the settings
-  page lists the issued tokens as one compact line each, with the sessions each
-  one opened folded out underneath. Two switches
+  page lists the issued tokens as one compact line each, with **Show** to bring
+  a stored secret back and the sessions each one opened folded out underneath.
+  Two switches
   in the configuration page keep the surface small: **Task watcher** turns the
   whole watch feature off and on, and **Also offer the stock MCP tool names**
   hides the verbs that only mirror the upstream MCP server. Each session is

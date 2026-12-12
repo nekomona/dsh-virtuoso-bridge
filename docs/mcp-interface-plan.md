@@ -59,7 +59,10 @@ Implemented on 2026-12-12:
 * **Settings panel** — the **MCP server** card enables the endpoint, sets the default
   profile and scope, and ends with the **Issued tokens** grid: one line per access
   token under shared headers, with its name, its own toolset and access, the token
-  with its middle replaced by dots, and **Copy** / **Copy JSON** / **Invalidate**.
+  with its middle replaced by dots, **Show** / **Hide** beside it, and **Copy** /
+  **Copy JSON** / **Invalidate**. A hidden token copies nothing, because a client
+  configuration without its key is of little use; a token whose secret was never
+  stored offers **New secret** instead of **Show**.
   A token that opened a session carries an indented **Activities** line that folds
   out those sessions. Two switches sit beside it: **Task watcher** turns the whole
   watch feature off and on live, and **Also offer the stock MCP tool names** hides
@@ -98,17 +101,17 @@ Implemented on 2026-12-12:
 2. Press **Enable**, then choose the default tool profile (`readonly`, `core`,
    `extended`) and the default authorization scope (`readOnly`, `standard`,
    `admin`); a newly issued token inherits both.
-3. Press **Issue token**; the new line can copy the token and the generated
-   client configuration while this page holds them. The token is stored hashed
-   and cannot be shown again.
+3. Press **Issue token**; the new line shows its secret at once, and **Show** brings
+   it back later. The settings file keeps only the hash, while the DSH credentials
+   service keeps the secret.
 4. Paste the configuration into the MCP client. The endpoint is
    `http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp` with an
    `Authorization: Bearer <token>` header.
 5. In the **Issued tokens** grid, name each token and give it its own toolset and
    access; the sessions it opened fold out under an indented **Activities** line,
-   each with a **Close** button, and **Invalidate** drops that token and its
-   sessions. A tool is listed only when both the profile and the scope of the
-   calling token allow it.
+   each with a **Close** button, and **Invalidate** drops that token, its stored
+   secret and its sessions. A tool is listed only when both the profile and the
+   scope of the calling token allow it.
 
 The default is `core` + `readOnly`. `standard` grants code execution in the
 bridge venv and the CIW; `admin` adds connection, trust, install and cache
@@ -243,7 +246,9 @@ the token from the dashboard if it leaks.
 
 * A set of MCP access tokens per DSH profile, 32 random bytes each, stored hashed in the
   settings store as records with their own name, profile and scope, and issued or revoked
-  from the dashboard. Bearer header, constant-time comparison, never logged.
+  from the dashboard. The secret itself is kept by the DSH credentials service so the panel
+  can show it again, and is dropped with the token. Bearer header, constant-time
+  comparison, never logged.
 * Default scope `readOnly`. The scope is enforced once, in the registry, from each
   tool's `minScope`; handlers never re-check and never widen.
 * `standard` explicitly grants code execution: SKILL in the CIW, arbitrary Python in
