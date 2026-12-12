@@ -11,11 +11,12 @@ const TASK_TOOLS = [
   'vb_task_wait',
   'vb_task_ack',
   'vb_task_sweep',
+  'vb_task_notify',
 ]
 
 const createHarness = createWatchHarness
 
-test('the eight watch tools follow the profile and scope filters', async () => {
+test('the nine watch tools follow the profile and scope filters', async () => {
   const h = await createHarness()
   try {
     const init = await initialize(h.server)
@@ -33,12 +34,15 @@ test('the eight watch tools follow the profile and scope filters', async () => {
     assert.ok(!core.includes('vb_task_submit'))
     assert.ok(!core.includes('vb_task_cancel'))
     assert.ok(!core.includes('vb_task_sweep'))
+    assert.ok(!core.includes('vb_task_notify'))
 
     const submit = await h.call(init.session, 'vb_task_submit', { kind: 'wait_for_resource' })
     assert.equal(submit.error.code, -32602)
     assert.match(submit.error.message, /standard scope/)
     const sweep = await h.call(init.session, 'vb_task_sweep', {})
     assert.match(sweep.error.message, /admin scope/)
+    const notify = await h.call(init.session, 'vb_task_notify', { action: 'show' })
+    assert.match(notify.error.message, /admin scope/)
   } finally {
     await h.dispose()
   }
@@ -270,6 +274,7 @@ test('every watch tool reports an unavailable watcher instead of failing the cal
       vb_task_wait: { wait_ms: 0 },
       vb_task_ack: { brief: 'brief_1', lease: 'lease_1' },
       vb_task_sweep: {},
+      vb_task_notify: { action: 'show' },
     }
     for (const name of TASK_TOOLS) {
       const response = await server.dispatch(

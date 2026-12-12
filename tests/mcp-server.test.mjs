@@ -13,7 +13,7 @@ test('initialize, list tools and call an inspection tool', async () => {
   assert.equal(init.response.result.protocolVersion, '2025-11-25')
   assert.ok(init.session)
   const list = await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})
-  assert.equal(list.response.result.tools.length, 45)
+  assert.equal(list.response.result.tools.length, 46)
   const callResult = await call(server, init.session, 3, 'vb_status', {})
   assert.equal(callResult.response.result.isError, false)
   assert.ok(callResult.response.result.content.length)

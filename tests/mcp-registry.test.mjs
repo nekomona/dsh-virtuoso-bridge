@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TOOLS, TOOL_NAMES, findTool, listTools, normalizeProfile, normalizeScope, profileSummary } from '../lib/mcp/registry.js'
 
-test('the registry has 45 unique namespaced tools', () => {
-  assert.equal(TOOLS.length, 45)
-  assert.equal(new Set(TOOL_NAMES).size, 45)
+test('the registry has 46 unique namespaced tools', () => {
+  assert.equal(TOOLS.length, 46)
+  assert.equal(new Set(TOOL_NAMES).size, 46)
   for (const name of TOOL_NAMES) assert.match(name, /^vb_[a-z_]+$/)
 })
 
@@ -12,9 +12,9 @@ test('profiles and scopes filter cumulatively', () => {
   assert.equal(listTools('readonly', 'readOnly').length, 11)
   assert.equal(listTools('core', 'readOnly').length, 16)
   assert.equal(listTools('core', 'standard').length, 27)
-  assert.equal(listTools('core', 'admin').length, 34)
+  assert.equal(listTools('core', 'admin').length, 35)
   assert.equal(listTools('extended', 'readOnly').length, 23)
-  assert.equal(listTools('extended', 'admin').length, 45)
+  assert.equal(listTools('extended', 'admin').length, 46)
   assert.equal(normalizeProfile('nope'), 'core')
   assert.equal(normalizeScope('nope'), 'readOnly')
   assert.equal(profileSummary().length, 3)
@@ -36,5 +36,6 @@ test('every tool has a schema, description and annotations', () => {
   assert.equal(findTool('vb_list_libraries').profile, 'extended')
   assert.equal(findTool('vb_task_submit').minScope, 'standard')
   assert.equal(findTool('vb_task_sweep').minScope, 'admin')
+  assert.equal(findTool('vb_task_notify').minScope, 'admin')
   assert.equal(findTool('vb_task_wait').inputSchema.properties.wait_ms.maximum, 300000)
 })

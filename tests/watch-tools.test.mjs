@@ -14,7 +14,8 @@ const CANCEL = 'virtuoso_bridge_watch_cancel'
 const BRIEFS = 'virtuoso_bridge_watch_briefs'
 const ACK = 'virtuoso_bridge_watch_ack'
 const SWEEP = 'virtuoso_bridge_watch_sweep'
-const WATCH_TOOLS = [SUBMIT, LIST, STATUS, CANCEL, BRIEFS, ACK, SWEEP]
+const NOTIFY = 'virtuoso_bridge_watch_notify'
+const WATCH_TOOLS = [SUBMIT, LIST, STATUS, CANCEL, BRIEFS, ACK, SWEEP, NOTIFY]
 
 const EXEC = { agent: { id: 'agent_1', session: { id: 'sess_1' } } }
 const ALPHA = { id: 'conn_a', name: 'alpha', enabled: true, subInstances: [] }
