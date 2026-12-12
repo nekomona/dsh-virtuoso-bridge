@@ -480,7 +480,7 @@ nothing; it polls and produces exactly one brief per criterion.
   trims sample rings and deliveries and removes terminal tasks past a 7-day
   retention; it never removes a pending brief.
 - The out-of-band notifier is configured only through the admin-scoped MCP tool
-  `vb_task_notify`, because configuring it starts a program on this machine. The
+  `vbridge_task_notify`, because configuring it starts a program on this machine. The
   DSH tool can show it and run it for the briefs still pending.
 - The **Task watcher** card on the configuration page switches the whole
   feature off and on, live. Off closes the ledger, stops every sample timer and
@@ -496,16 +496,21 @@ The **MCP server** section of the settings page exposes the managed runtime as
 a local Streamable HTTP MCP endpoint:
 
 1. Open **Virtuoso Bridge** and find **MCP server**.
-2. Press **Enable**, then choose a **tool profile** (`readonly`, `core`,
-   `extended`) and an **authorization scope** (`readOnly`, `standard`,
-   `admin`).
-3. Press **Create / rotate token**; copy the token and the generated client
+2. Press **Enable**, then choose the **default tool profile** (`readonly`,
+   `core`, `extended`) and the **default authorization scope** (`readOnly`,
+   `standard`, `admin`); a newly issued token inherits both.
+3. Press **Issue token**; copy the token and the generated client
    configuration while they are shown (the server stores only a hash).
 4. Paste the configuration into the MCP client. The endpoint is
    `http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp` with an
    `Authorization: Bearer <token>` header.
-5. Use **Sessions** to close clients, and rotate or revoke the token from the
-   same card. A tool is listed only when both profile and scope allow it.
+5. The **Issued tokens** list at the bottom of the card names each token and
+   sets its own profile and scope, and lists the sessions that token opened
+   with a **Close** button. **Revoke** drops that token and its sessions. A
+   token nobody named is shown under the client name its first session
+   reported, or the last four characters of its key. A tool is listed only when
+   both the profile and the scope of the calling token allow it, and
+   `vbridge_status` tells the client which tools are gated and what unlocks them.
 6. Uncheck **Also offer the stock MCP tool names** to drop the ten verbs that
    exist only to mirror the upstream MCP server's tool list; `extended` then
    lists 36 tools instead of 46.
@@ -513,13 +518,15 @@ a local Streamable HTTP MCP endpoint:
 The default is `core` + `readOnly`; `standard` grants code execution in the
 bridge venv and the CIW, and `admin` adds connection, trust, install, cache,
 stale-sweep and notifier actions. The profiles expose 11, 35 and 46 tools.
+Every tool is named `vbridge_*`, and a tool that acts on a runtime takes
+`connection` or `runtime` so two live connections cannot be confused.
 See [the MCP guide](mcp-server.md) for the full reference.
 
-The same watch ledger is reachable over MCP as `vb_task_*`. A session sees one
+The same watch ledger is reachable over MCP as `vbridge_task_*`. A session sees one
 way to read a brief, chosen at `initialize`: a client that speaks protocol
 `2025-11-25` and declares `capabilities.tasks` submits with `task: {}` and reads
 `tasks/result` (with a `GET` stream for `notifications/tasks/status`), and every
-other client holds `vb_task_wait` or claims with `vb_task_briefs`. The tools of
+other client holds `vbridge_task_wait` or claims with `vbridge_task_briefs`. The tools of
 the other methods are not listed, and the session list shows the mode each
 client got.
 

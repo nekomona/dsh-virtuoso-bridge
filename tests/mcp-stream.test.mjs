@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { TASKS_CAPABILITY, createRequest, createWatchHarness, postJson, responseRecorder, until } from './mcp-fixtures.mjs'
+import {
+  TASKS_CAPABILITY,
+  createRequest,
+  createWatchHarness,
+  issueToken,
+  openSession as openHttpSession,
+  postJson,
+  responseRecorder,
+  until,
+} from './mcp-fixtures.mjs'
 
 /** Every JSON-RPC message a stream has written so far. */
 function messages(body) {
@@ -16,19 +25,12 @@ function notifications(body) {
 }
 
 async function openSession(h, capabilities) {
-  const rotated = await h.server.admin('mcp.token.rotate', {})
-  const auth = { authorization: 'Bearer ' + rotated.token }
-  const init = await postJson(
-    h.server,
-    {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: { protocolVersion: '2025-11-25', clientInfo: { name: 'stream-client', version: '1.0' }, capabilities },
-    },
-    { headers: auth },
-  )
-  return { auth, sessionId: init.headers['Mcp-Session-Id'] }
+  const issued = await issueToken(h.server)
+  const opened = await openHttpSession(h.server, issued.token, {
+    capabilities,
+    clientInfo: { name: 'stream-client', version: '1.0' },
+  })
+  return { auth: opened.auth, sessionId: opened.sessionId, tokenId: issued.id }
 }
 
 async function openStream(h, { auth = {}, sessionId = '', accept = 'text/event-stream', remote } = {}) {
@@ -49,7 +51,7 @@ test('a GET stream opens, delivers a status notification and cleans up on close'
         id: 2,
         method: 'tools/call',
         params: {
-          name: 'vb_task_submit',
+          name: 'vbridge_task_submit',
           arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 }, required_consecutive: 1 },
           task: {},
         },
@@ -99,6 +101,11 @@ test('the stream needs a token, loopback, a session and the event-stream accept 
     assert.equal(noSession.status, 400)
     const unknown = await openStream(h, { auth, sessionId: 'sess_missing' })
     assert.equal(unknown.status, 404)
+    // A session another token opened answers like one that never existed.
+    const other = await openSession(h, TASKS_CAPABILITY)
+    const foreign = await openStream(h, { auth: other.auth, sessionId })
+    assert.equal(foreign.status, 404)
+    assert.equal(foreign.body, unknown.body)
     const wrongAccept = await openStream(h, { auth, sessionId, accept: 'application/json' })
     assert.equal(wrongAccept.status, 406)
     assert.equal(h.server.streams.size, 0)
@@ -111,10 +118,10 @@ test('the stream needs a token, loopback, a session and the event-stream accept 
   }
 })
 
-test('at most four streams are held for one token and a rotated token closes them', async () => {
+test('at most four streams are held for one token and revoking it closes them', async () => {
   const h = await createWatchHarness()
   try {
-    const { auth, sessionId } = await openSession(h, TASKS_CAPABILITY)
+    const { auth, sessionId, tokenId } = await openSession(h, TASKS_CAPABILITY)
     const held = []
     for (let index = 0; index < 4; index += 1) held.push(await openStream(h, { auth, sessionId }))
     assert.equal(h.server.streams.size, 4)
@@ -123,7 +130,7 @@ test('at most four streams are held for one token and a rotated token closes the
     assert.equal(refused.status, 429)
     assert.equal(h.server.streams.size, 4)
 
-    await h.server.admin('mcp.token.rotate', {})
+    await h.server.admin('mcp.token.revoke', { id: tokenId })
     assert.equal(h.server.streams.size, 0)
     for (const response of held) assert.equal(response.writableEnded, true)
   } finally {
@@ -137,7 +144,7 @@ test('a session that does not use task handles is told there is nothing to strea
     const { auth, sessionId } = await openSession(h)
     const response = await openStream(h, { auth, sessionId })
     assert.equal(response.status, 503)
-    assert.match(response.body, /vb_task_wait/)
+    assert.match(response.body, /vbridge_task_wait/)
     assert.equal(h.server.streams.size, 0)
   } finally {
     await h.dispose()

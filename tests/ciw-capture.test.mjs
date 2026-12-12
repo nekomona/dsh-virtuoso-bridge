@@ -11,7 +11,7 @@ const ROOT = path.resolve(HERE, '..')
 const DRIVER = path.join(HERE, 'fixtures', 'ciw_capture_driver.py')
 
 /**
- * runtime/vb_ciw.py is pure Python with no bridge imports, so the tests drive it
+ * runtime/vbridge_ciw.py is pure Python with no bridge imports, so the tests drive it
  * through tests/fixtures/ciw_capture_driver.py and a fake client.  The fake
  * records the capture commands and replays prepared log reads, which is enough
  * to check discovery, the warn-port flush, cursor based reads, classification
@@ -36,7 +36,7 @@ function findPython() {
 const PYTHON = findPython()
 const NO_PYTHON = PYTHON ? false : 'no python3 interpreter on PATH (set VB_TEST_PYTHON to one)'
 
-test('runtime/vb_ciw.py capture contract', { skip: NO_PYTHON }, () => {
+test('runtime/vbridge_ciw.py capture contract', { skip: NO_PYTHON }, () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'vb-ciw-test-'))
   try {
     const driver = path.join(dir, 'ciw_capture_driver.py')

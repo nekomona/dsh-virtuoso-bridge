@@ -32,8 +32,8 @@ action enum is poor MCP ergonomics) and **not** a 1:1 copy of upstream's 26 doma
 (they assume per-process ownership and a locally configured bridge). It is:
 
 * **35 core tools** — state, lifecycle, setup, connections, generic execution
-  (`vb_evaluate`, `vb_api_call`, `vb_script_run`) and the watch tasks
-  (`vb_task_*`), i.e. the plugin's differentiators;
+  (`vbridge_evaluate`, `vbridge_api_call`, `vbridge_script_run`) and the watch tasks
+  (`vbridge_task_*`), i.e. the plugin's differentiators;
 * **11 extended tools** — upstream-compatible domain verbs (libraries, cells, schematic
   check, screenshot, Spectre, waveform, docs search, SKILL lookup, load file, CIW read)
   that have a stable mapping and real agent value;
@@ -51,20 +51,43 @@ Implemented on 2026-12-12:
   46-tool registry, resources, prompts, sessions, token hashing, rate limits and
   the readOnly/standard/admin scopes.
 * **Watch tasks over MCP** — the plugin's durable task ledger is exposed as
-  `vb_task_submit/list/status/cancel/briefs/wait/ack/sweep` plus the admin-only
-  `vb_task_notify`; `vb_task_submit` supports the tasks extension
+  `vbridge_task_submit/list/status/cancel/briefs/wait/ack/sweep` plus the admin-only
+  `vbridge_task_notify`; `vbridge_task_submit` supports the tasks extension
   (`tasks/get|result|cancel|list`, `execution.taskSupport`), and a `GET`
   `text/event-stream` stream pushes `notifications/tasks/status` for the
   handles of the calling token.
-* **Settings panel** — the **MCP server** card enables the endpoint, selects the
-  profile and scope, rotates or revokes the token, shows the one-time client
-  configuration and closes sessions. Two switches sit beside it: **Task watcher**
-  turns the whole watch feature off and on live, and **Also offer the stock MCP
-  tool names** hides the ten verbs that only mirror the upstream tool list.
+* **Settings panel** — the **MCP server** card enables the endpoint, sets the default
+  profile and scope, and ends with the **Issued tokens** list: one row per access
+  token with its name, its own profile and scope, and the sessions that token
+  opened. Each token is issued, renamed, re-scoped and revoked on its own row, and
+  the one-time client configuration is shown when a token is issued. Two switches
+  sit beside it: **Task watcher** turns the whole watch feature off and on live,
+  and **Also offer the stock MCP tool names** hides the ten verbs that only mirror
+  the upstream tool list.
 * **One delivery method per session** — `initialize` detects it (task handles for
   a `2025-11-25` client that declares `capabilities.tasks`, a long-poll otherwise,
   or the `mcp.delivery` override) and the session is offered only that method's
   tools; `tasks/*` and the stream answer `-32601` / `503` elsewhere.
+* **Tool names carry the prefix `vbridge_`** — `vb_` read as an abbreviation of
+  the software itself, so every MCP tool is `vbridge_*` and the generated client
+  configuration keys the server `vbridge-dsh`. CSS classes, the `x-vb-token`
+  header, the `__DSH_VIRTUOSO_BRIDGE__` global and the `runtime/vb_*.py` modules
+  are internal names and stay.
+* **A session is told what it may not call** — `vbridge_status` carries `access`
+  (profile, scope, parity switch, delivery, watcher and every gated tool grouped
+  by what unlocks it), `tools/call` enforces the profile as well as the scope, and
+  a refusal answers with the reason plus the `unlock` sentence. Instructions,
+  prompts and resources do not reach every agent, so a tool response does.
+* **Errors name MCP tools** — manager failures that mention
+  `virtuoso_bridge_runtime action "start"` are rewritten to `vbridge_start`
+  before they leave the server, and a message that asks for a tool this session
+  may not call says so in the same answer.
+* **Every runtime verb names its runtime** — `connection` and `runtime`
+  arguments on the tools that act on one, `vbridge_status` narrows to one
+  connection, and the verbs that used to return a partial answer now say where
+  the rest is: `vbridge_list_libraries` returns paths and technology libraries,
+  and an unfiltered `vbridge_api_describe` returns the compact index instead of
+  the ~300 kB dump.
 * **Tests** — `tests/mcp-*.test.mjs`, `tests/watch-*.test.mjs` and
   `tests/pdk.test.mjs` cover the protocol, registry, server, settings, task
   watcher and PDK discovery.
@@ -72,18 +95,19 @@ Implemented on 2026-12-12:
 ### Configuring the server
 
 1. Open **Virtuoso Bridge** in the left sidebar and find **MCP server**.
-2. Press **Enable**, then choose a tool profile (`readonly`, `core`,
-   `extended`) and an authorization scope (`readOnly`, `standard`,
-   `admin`).
-3. Press **Create / rotate token**; copy the token and the generated client
+2. Press **Enable**, then choose the default tool profile (`readonly`, `core`,
+   `extended`) and the default authorization scope (`readOnly`, `standard`,
+   `admin`); a newly issued token inherits both.
+3. Press **Issue token**; copy the token and the generated client
    configuration while they are shown. The token is stored hashed and cannot be
    shown again.
 4. Paste the configuration into the MCP client. The endpoint is
    `http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp` with an
    `Authorization: Bearer <token>` header.
-5. Use the **Sessions** list to close clients, and rotate or revoke the token
-   from the same card. A tool is listed only when both the profile and the scope
-   allow it.
+5. In the **Issued tokens** list, name each token and give it its own profile
+   and scope; the sessions it opened are listed under it with a **Close** button,
+   and **Revoke** drops that token and its sessions. A tool is listed only when
+   both the profile and the scope of the calling token allow it.
 
 The default is `core` + `readOnly`. `standard` grants code execution in the
 bridge venv and the CIW; `admin` adds connection, trust, install and cache
@@ -102,7 +126,7 @@ actions. The operator reference is [mcp-server.md](mcp-server.md).
    state in the dashboard. MCP must call the existing manager.
 2. **No new engine.** The plugin wraps existing VBL/DSH APIs rather than adding parallel
    infrastructure (`docs/plugin-guide.md:661`). No MCP-side job store, dialog manager or
-   simulation runner: `vb_script_run` reuses `manager.runScript`, and the one scheduler is
+   simulation runner: `vbridge_script_run` reuses `manager.runScript`, and the one scheduler is
    the plugin's task watcher, which dispatches no simulation and only samples. Maestro and
    long simulations stay on the bridge APIs and the documented recipes.
 3. **DSH permission cards are unavailable to non-DSH callers.** `save_connection`,
@@ -154,15 +178,15 @@ actions. The operator reference is [mcp-server.md](mcp-server.md).
 
 Consequences that shape the design:
 
-* `vb_status` and the dashboard show MCP clients next to DSH sessions. Every call is
+* `vbridge_status` and the dashboard show MCP clients next to DSH sessions. Every call is
   attributed (`mcp:<client name>/<session>`) through the existing
   `startAction`/`attachAgent` path, so the right-hand runtime panel stays truthful.
-* `vb_stop` affects every agent in the profile. It must say so, return a conflict when
+* `vbridge_stop` affects every agent in the profile. It must say so, return a conflict when
   other agents have active actions, and require `force: true` (admin scope) to proceed.
 * A client that disconnects does not cancel an in-flight bridge mutation. Cancellation is
   advisory (`notifications/cancelled` stops the wait, not the daemon request), matching
-  upstream's "never replay a mutation" stance. `vb_script_run` has a real cancel via
-  `vb_script_cancel`.
+  upstream's "never replay a mutation" stance. `vbridge_script_run` has a real cancel via
+  `vbridge_script_cancel`.
 
 ### 3.1 Transport
 
@@ -196,7 +220,7 @@ The dashboard's "Copy MCP config" action produces:
 ```json
 {
   "mcpServers": {
-    "vb-dsh": {
+    "vbridge-dsh": {
       "type": "http",
       "url": "http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp",
       "headers": { "Authorization": "Bearer <token>" }
@@ -207,7 +231,7 @@ The dashboard's "Copy MCP config" action produces:
 
 The token appears only in this explicit copy action. If DSH starts on a different port
 later, copy the snippet again from the dashboard; there is no separate discovery file. The
-copied snippet is a credential: keep the client config private, never commit it, and rotate
+copied snippet is a credential: keep the client config private, never commit it, and revoke
 the token from the dashboard if it leaks.
 
 ---
@@ -216,8 +240,9 @@ the token from the dashboard if it leaks.
 
 ### 4.1 Token and scope
 
-* One MCP token per DSH profile, 32 random bytes, stored hashed in the settings store,
-  rotated from the dashboard. Bearer header, constant-time comparison, never logged.
+* A set of MCP access tokens per DSH profile, 32 random bytes each, stored hashed in the
+  settings store as records with their own name, profile and scope, and issued or revoked
+  from the dashboard. Bearer header, constant-time comparison, never logged.
 * Default scope `readOnly`. The scope is enforced once, in the registry, from each
   tool's `minScope`; handlers never re-check and never widen.
 * `standard` explicitly grants code execution: SKILL in the CIW, arbitrary Python in
@@ -238,22 +263,22 @@ the token from the dashboard if it leaks.
   endpoint through a victim's browser.
 * Require `Content-Type: application/json`; reject unknown `Mcp-Session-Id` values.
 * Rate limits per token, all in a one-minute window: 60 calls/min default, 6/min for
-  `vb_start`/`vb_restart`, 12/min for `vb_stop`, 2/min for `vb_setup_install`, 20/min for
-  `vb_simulate`, 30/min for `vb_evaluate`/`vb_api_call`/`vb_script_run`, 6/min for
-  `vb_task_submit`, 12/min for `vb_task_cancel`, 30/min for `vb_task_wait`, 60/min for
-  `vb_task_briefs`/`vb_task_ack`, 2/min for `vb_task_sweep`, 6/min for `vb_task_notify`,
+  `vbridge_start`/`vbridge_restart`, 12/min for `vbridge_stop`, 2/min for `vbridge_setup_install`, 20/min for
+  `vbridge_simulate`, 30/min for `vbridge_evaluate`/`vbridge_api_call`/`vbridge_script_run`, 6/min for
+  `vbridge_task_submit`, 12/min for `vbridge_task_cancel`, 30/min for `vbridge_task_wait`, 60/min for
+  `vbridge_task_briefs`/`vbridge_task_ack`, 2/min for `vbridge_task_sweep`, 6/min for `vbridge_task_notify`,
   and 240/60/60/30 per minute for `tasks/get`, `tasks/result`, `tasks/list` and
   `tasks/cancel`. A limit returns a structured `retryAfterMs`, not a generic error.
-  At most 4 concurrent `vb_task_wait` or `tasks/result` calls and 4 notification streams
+  At most 4 concurrent `vbridge_task_wait` or `tasks/result` calls and 4 notification streams
   are held per token.
 
 ### 4.3 Secrets
 
-* `vb_save_connection` takes `secret` write-only, forwards it to
+* `vbridge_save_connection` takes `secret` write-only, forwards it to
   `manager.saveConnection`, and returns only `{created, updated, connection}`.
-* `vb_connections` and the `virtuoso://connections` resource never include tokens,
+* `vbridge_connections` and the `virtuoso://connections` resource never include tokens,
   passwords, key material or `extraEnv` values that look secret.
-* `vb_host_key` shows fingerprints; `vb_trust_host` requires the fingerprint as
+* `vbridge_host_key` shows fingerprints; `vbridge_trust_host` requires the fingerprint as
   an argument and never auto-trusts. A changed key of a trusted type is still a conflict.
 * Error text is redacted defensively: the existing `truncate`/state compaction helpers
   are reused, and handlers never echo `secret`.
@@ -262,12 +287,12 @@ the token from the dashboard if it leaks.
 
 | Tool group | Minimum scope |
 | --- | --- |
-| `vb_status`, `vb_connections`, `vb_instances`, `vb_host_key`, `vb_ping`, `vb_test_connection`, `vb_setup_status`, `vb_setup_diagnose`, `vb_script_status`, `vb_script_list`, `vb_api_describe` | readOnly |
-| `vb_start`, `vb_stop`, `vb_restart`, `vb_select_instance`, `vb_deploy_daemon`, `vb_evaluate`, `vb_api_call`, `vb_script_run`, `vb_script_cancel` | standard |
-| `vb_trust_host`, `vb_save_connection`, `vb_delete_connection`, `vb_setup_install`, `vb_setup_configure`, `vb_clear_cache` | admin |
-| `vb_task_list`, `vb_task_status`, `vb_task_briefs`, `vb_task_wait`, `vb_task_ack` | readOnly |
-| `vb_task_submit`, `vb_task_cancel` | standard |
-| `vb_task_sweep`, `vb_task_notify` | admin |
+| `vbridge_status`, `vbridge_connections`, `vbridge_instances`, `vbridge_host_key`, `vbridge_ping`, `vbridge_test_connection`, `vbridge_setup_status`, `vbridge_setup_diagnose`, `vbridge_script_status`, `vbridge_script_list`, `vbridge_api_describe` | readOnly |
+| `vbridge_start`, `vbridge_stop`, `vbridge_restart`, `vbridge_select_instance`, `vbridge_deploy_daemon`, `vbridge_evaluate`, `vbridge_api_call`, `vbridge_script_run`, `vbridge_script_cancel` | standard |
+| `vbridge_trust_host`, `vbridge_save_connection`, `vbridge_delete_connection`, `vbridge_setup_install`, `vbridge_setup_configure`, `vbridge_clear_cache` | admin |
+| `vbridge_task_list`, `vbridge_task_status`, `vbridge_task_briefs`, `vbridge_task_wait`, `vbridge_task_ack` | readOnly |
+| `vbridge_task_submit`, `vbridge_task_cancel` | standard |
+| `vbridge_task_sweep`, `vbridge_task_notify` | admin |
 | Extended domain verbs | readOnly or standard as listed in section 5.3 |
 
 Claiming and acking a brief is ledger bookkeeping with no external effect, so it stays
@@ -287,20 +312,20 @@ ledger.
 | `version` | plugin version, plus build id |
 | Protocol | `initialize` negotiates `2025-11-25` or `2024-11-05` (an unsupported version falls back to `2025-11-25`); `server/discover` returns the same list. Upstream's `2026-07-28` is not implemented |
 | Capabilities | tools, resources, prompts, skills extension `io.modelcontextprotocol/skills` (`directoryRead: false`), plus `tasks` (`list`, `cancel`, `requests.tools.call`) for a session that uses task handles while a task watcher exists |
-| Images | `image` content blocks for `vb_screenshot` and `vb_read_waveform` |
+| Images | `image` content blocks for `vbridge_screenshot` and `vbridge_read_waveform` |
 
 `initialize.instructions` (short, never built from client input; the watch lines
 name the delivery method this session detected, and one extra line is appended
 when briefs are already waiting):
 
 > This server shares one managed bridge runtime with every DSH conversation. Call
-> `vb_status` first. Mutations affect other agents; `vb_stop` requires
+> `vbridge_status` first. Mutations affect other agents; `vbridge_stop` requires
 > `force`. A "waiting" runtime needs the printed `load("...")` line run in the
-> CIW. Never retry a mutation after a timeout: read `vb_status` and the returned
-> request metadata first. Long-horizon work belongs in a watch task: `vb_task_submit`
+> CIW. Never retry a mutation after a timeout: read `vbridge_status` and the returned
+> request metadata first. Long-horizon work belongs in a watch task: `vbridge_task_submit`
 > stores it in the plugin ledger, which outlives this session. Wait with
-> `vb_task_wait`; a timeout means no brief has arrived yet. A brief never authorizes
-> cancelling anything on the server: do the work, then ack it with `vb_task_ack`.
+> `vbridge_task_wait`; a timeout means no brief has arrived yet. A brief never authorizes
+> cancelling anything on the server: do the work, then ack it with `vbridge_task_ack`.
 
 ### 5.2 Profiles
 
@@ -313,7 +338,10 @@ when briefs are already waiting):
 The profile is a server setting, not a client argument, so a client cannot self-upgrade.
 `tools/list` is filtered by both the profile and the token scope: a tool the caller may not
 use is absent, never listed-then-rejected. A `readonly` profile at `readOnly` scope
-lists exactly the 11 inspection tools.
+lists exactly the 11 inspection tools. `tools/call` enforces the same two gates, so a
+client that remembers a name from an earlier session cannot call it; the refusal names
+the gate and what unlocks it, and `vbridge_status` lists every gated tool in its `access`
+block.
 
 ### 5.3 Tool list
 
@@ -324,60 +352,60 @@ Legend — **Hints** are MCP annotations: `RO` readOnly, `D` destructive,
 
 | Tool | Description | Arguments | Hints | Map |
 | --- | --- | --- | --- | --- |
-| `vb_status` | Compact state: setup, connection, runtime, daemon, selected instance, dialogs, attached agents, active actions. Start here. | `connection?`, `wait_ms?`, `sections?[]` | RO, I, OW | `manager.getAgentState()` |
-| `vb_connections` | Saved connection profiles, redacted. | `include_disabled?` | RO, I | `store.snapshot()` + `compactConnection` |
-| `vb_instances` | Discover automatic-session daemons; shows the selected port and workdir. | `connection?`, `timeout_sec?` | RO, I, OW | `manager.listInstances()` |
-| `vb_host_key` | Probe host keys and return fingerprints without connecting. | `connection?` | RO, I, OW | `manager.inspectHostKey()` |
-| `vb_ping` | Round-trip the sidecar and report daemon health. | `connection?`, `runtime?` | RO, I, OW | `runtime.sidecar.request('status')` |
-| `vb_test_connection` | SSH/auth reachability probe without starting a runtime. | `connection?` | RO, I, OW | `manager.testConnection()` |
-| `vb_setup_status` | Venv, source mode, installed version; optional preflight. | `refresh?`, `preflight?` | RO, I | `manager.refreshSetup()` |
-| `vb_setup_diagnose` | Readiness checks (python, venv, import, backends, source). | — | RO, I, OW | `manager.diagnose()` |
-| `vb_script_status` | One script job snapshot, with the CIW block when settled. | `job_id`, `wait_ms?` | RO, I | `manager.getScript()` |
-| `vb_script_list` | Recent script jobs. | `limit?`, `cursor?` | RO, I | `manager.listScripts()` |
-| `vb_api_describe` | Describe the bridge API at three zoom levels. | `target?`, `method?`, `depth?` | RO, I, OW | `manager.describeApi()` |
+| `vbridge_status` | Compact state: setup, connection, runtime, daemon, selected instance, dialogs, attached agents, active actions, plus `access` (profile, scope and every gated tool with what unlocks it). Start here. | `connection?` (narrows to one connection), `wait_ms?`, `sections?[]` | RO, I, OW | `manager.getAgentState()` |
+| `vbridge_connections` | Saved connection profiles, redacted. | `include_disabled?` | RO, I | `store.snapshot()` + `compactConnection` |
+| `vbridge_instances` | Discover automatic-session daemons; shows the selected port and workdir. | `connection?`, `timeout_sec?` | RO, I, OW | `manager.listInstances()` |
+| `vbridge_host_key` | Probe host keys and return fingerprints without connecting. | `connection?` | RO, I, OW | `manager.inspectHostKey()` |
+| `vbridge_ping` | Round-trip the sidecar and report daemon health. | `connection?`, `runtime?` | RO, I, OW | `runtime.sidecar.request('status')` |
+| `vbridge_test_connection` | SSH/auth reachability probe without starting a runtime. | `connection?` | RO, I, OW | `manager.testConnection()` |
+| `vbridge_setup_status` | Venv, source mode, installed version; optional preflight. | `refresh?`, `preflight?` | RO, I | `manager.refreshSetup()` |
+| `vbridge_setup_diagnose` | Readiness checks (python, venv, import, backends, source). | — | RO, I, OW | `manager.diagnose()` |
+| `vbridge_script_status` | One script job snapshot, with the CIW block when settled. | `job_id`, `wait_ms?` | RO, I | `manager.getScript()` |
+| `vbridge_script_list` | Recent script jobs. | `limit?`, `cursor?` | RO, I | `manager.listScripts()` |
+| `vbridge_api_describe` | Describe the bridge API at three zoom levels; without a `target` it answers with the compact index (target, method, property and child names). | `target?`, `method?`, `depth?`, `connection?`, `runtime?` | RO, I, OW | `manager.describeApi()` |
 
 #### Lifecycle (standard)
 
 | Tool | Description | Arguments | Hints | Map |
 | --- | --- | --- | --- | --- |
-| `vb_start` | Start or reuse the managed tunnel and daemon. Returns `running`, `waiting` (needs CIW load) or `needs-trust`. | `connection?`, `sub_instance?`, `work_dir?`, `wait_ms?` | D=false, I=false, OW | `manager.startRuntime()` |
-| `vb_stop` | Stop the shared runtime. Refuses while other agents have active actions unless `force`. | `connection?`, `runtime?`, `force?` | D, I, OW | `manager.stopRuntime()` |
-| `vb_restart` | Stop then start the same runtime. | as `vb_start` | D, I=false, OW | `manager.startRuntime({restart:true})` |
-| `vb_select_instance` | Choose a discovered automatic-session port, optionally with its workdir. | `connection?`, `port` (required), `work_dir?` | D=false, I=false, OW | `manager.selectInstance()` |
-| `vb_deploy_daemon` | Prepare/upload the daemon bootstrap and return the CIW load line. | `connection?`, `replace?` | D=false, I=false, OW | `manager.deployDaemon()` |
-| `vb_evaluate` | Run one SKILL expression (max 64k chars). | `expr` (required), `timeout?` | D, I=false, OW | `callApi client.execute_skill` |
-| `vb_api_call` | Call any public bridge Python API method; the generic escape hatch. | `target?`, `method`, `args?`, `kwargs?`, `timeout_sec?`, `description?` | D, I=false, OW | `manager.callApi()` |
-| `vb_script_run` | Batched Python in the plugin venv; returns a job id when not settled. | `description`, `code?` xor `path?`, `connect?`, `timeout_sec?`, `wait_ms?` | D, I=false, OW | `manager.runScript()` |
-| `vb_script_cancel` | Cancel a script job. | `job_id` | D=false, I, OW | `manager.cancelScript()` |
+| `vbridge_start` | Start or reuse the managed tunnel and daemon. Returns `running`, `waiting` (needs CIW load) or `needs-trust`. | `connection?`, `sub_instance?`, `work_dir?`, `wait_ms?` | D=false, I=false, OW | `manager.startRuntime()` |
+| `vbridge_stop` | Stop the shared runtime. Refuses while other agents have active actions unless `force`. | `connection?`, `runtime?`, `force?` | D, I, OW | `manager.stopRuntime()` |
+| `vbridge_restart` | Stop then start the same runtime. | as `vbridge_start` | D, I=false, OW | `manager.startRuntime({restart:true})` |
+| `vbridge_select_instance` | Choose a discovered automatic-session port, optionally with its workdir. | `connection?`, `port` (required), `work_dir?` | D=false, I=false, OW | `manager.selectInstance()` |
+| `vbridge_deploy_daemon` | Prepare/upload the daemon bootstrap and return the CIW load line. | `connection?`, `replace?` | D=false, I=false, OW | `manager.deployDaemon()` |
+| `vbridge_evaluate` | Run one SKILL expression (max 64k chars). | `expr` (required), `timeout?`, `connection?`, `runtime?` | D, I=false, OW | `callApi client.execute_skill` |
+| `vbridge_api_call` | Call any public bridge Python API method; the generic escape hatch. | `target?`, `method`, `args?`, `kwargs?`, `timeout_sec?`, `description?`, `connection?`, `runtime?` | D, I=false, OW | `manager.callApi()` |
+| `vbridge_script_run` | Batched Python in the plugin venv; returns a job id when not settled. | `description`, `code?` xor `path?`, `connect?`, `timeout_sec?`, `wait_ms?` | D, I=false, OW | `manager.runScript()` |
+| `vbridge_script_cancel` | Cancel a script job. | `job_id` | D=false, I, OW | `manager.cancelScript()` |
 
 #### Configuration (admin)
 
 | Tool | Description | Arguments | Hints | Map |
 | --- | --- | --- | --- | --- |
-| `vb_trust_host` | Trust one fingerprint the human confirmed. Never auto-trusts. | `connection?`, `fingerprint` (required), `sub_instance?` | D=false, I=false, OW | `manager.trustHost()` |
-| `vb_save_connection` | Create or retarget a connection; secrets are write-only. | `config`, `secret?` | D=false, I=false, OW | `manager.saveConnection()` |
-| `vb_delete_connection` | Delete a saved profile. | `connection` (required) | D, I | `manager.deleteConnection()` |
-| `vb_setup_install` | Create/repair/update the venv; returns pending for long installs. | `recreate?`, `confirm?`, `wait_ms?` | D=false, I=false, OW | `manager.install()` |
-| `vb_setup_configure` | Persist runtime defaults and the source selection. | `settings?`, `source?` | D=false, I=true | `manager.updateSettings/updateSource()` |
-| `vb_clear_cache` | Clear one cache: `pip`, `sources`, `jobs`, `results`, `logs`. | `cache` (required) | D, I | `manager.clearCache()` |
+| `vbridge_trust_host` | Trust one fingerprint the human confirmed. Never auto-trusts. | `connection?`, `fingerprint` (required), `sub_instance?` | D=false, I=false, OW | `manager.trustHost()` |
+| `vbridge_save_connection` | Create or retarget a connection; secrets are write-only. | `config`, `secret?` | D=false, I=false, OW | `manager.saveConnection()` |
+| `vbridge_delete_connection` | Delete a saved profile. | `connection` (required) | D, I | `manager.deleteConnection()` |
+| `vbridge_setup_install` | Create/repair/update the venv; returns pending for long installs. | `recreate?`, `confirm?`, `wait_ms?` | D=false, I=false, OW | `manager.install()` |
+| `vbridge_setup_configure` | Persist runtime defaults and the source selection. | `settings?`, `source?` | D=false, I=true | `manager.updateSettings/updateSource()` |
+| `vbridge_clear_cache` | Clear one cache: `pip`, `sources`, `jobs`, `results`, `logs`. | `cache` (required) | D, I | `manager.clearCache()` |
 
 #### Watch tasks (core)
 
 A watch task lives in the plugin ledger, not in a session: an MCP client submits, inspects,
-claims and acks, and the scheduler samples on the plugin's own timer. `vb_task_submit` is
+claims and acks, and the scheduler samples on the plugin's own timer. `vbridge_task_submit` is
 the only tool that accepts the tasks extension (`params.task`).
 
 | Tool | Description | Arguments | Hints | Map |
 | --- | --- | --- | --- | --- |
-| `vb_task_submit` | Submit a `wait_for_resource` or `wait_for_simulation` watch; the checker is test-run first and a rejected checker stores nothing. | `kind` (required), `connection?`, `sub_instance?`, `label?`, `poll_interval_ms?`, `predicate?`, `required_consecutive?`, `code?` xor `path?`, `criteria?[]`, `timeout_sec?`, `connect?` | D=false, I=false, OW | `watcher.submit()` |
-| `vb_task_list` | The watch tasks of one connection: kind, state, next sample, consecutive progress, last error, brief state. | `connection?`, `state?`, `limit?` | RO, I | `watcher.list()` |
-| `vb_task_status` | One task with its recent samples and its briefs; the samples explain why a watch has not fired. | `connection?`, `task` (required) | RO, I | `watcher.status()` |
-| `vb_task_cancel` | Stop sampling one task; its pending briefs become undelivered. | `connection?`, `task` (required) | D=false, I, OW | `watcher.cancel()` |
-| `vb_task_briefs` | Claim the pending briefs of one connection under a lease. | `connection?`, `task?`, `lease_ms?` | RO, I | `watcher.claim()` |
-| `vb_task_wait` | Long-poll until a brief exists (claimed, with its lease) or `wait_ms` elapses. | `connection?`, `task?`, `wait_ms?`, `lease_ms?` | RO, I | `watcher.wait()` |
-| `vb_task_ack` | Ack a claimed brief with the lease id the claim returned; idempotent. | `connection?`, `brief`, `lease` (required) | RO, I | `watcher.ack()` |
-| `vb_task_sweep` | Run the stale check now and drop terminal tasks past retention; a pending brief is never removed. | `connection?` | D=false, I, OW | `watcher.sweep()` |
-| `vb_task_notify` | Admin only: `show`, `configure` or `run` the out-of-band notifier (argv array, absolute `argv[0]`, never a shell command; the brief reaches it over stdin or a configured file). | `action` (required), `connection?`, `argv?[]`, `mode?`, `file?`, `timeout_sec?`, `enabled?` | D=false, I=false, OW | `watcher.notifierStatus()` / `configureNotifier()` / `flushNotifier()` |
+| `vbridge_task_submit` | Submit a `wait_for_resource` or `wait_for_simulation` watch; the checker is test-run first and a rejected checker stores nothing. | `kind` (required), `connection?`, `sub_instance?`, `label?`, `poll_interval_ms?`, `predicate?`, `required_consecutive?`, `code?` xor `path?`, `criteria?[]`, `timeout_sec?`, `connect?` | D=false, I=false, OW | `watcher.submit()` |
+| `vbridge_task_list` | The watch tasks of one connection: kind, state, next sample, consecutive progress, last error, brief state. | `connection?`, `state?`, `limit?` | RO, I | `watcher.list()` |
+| `vbridge_task_status` | One task with its recent samples and its briefs; the samples explain why a watch has not fired. | `connection?`, `task` (required) | RO, I | `watcher.status()` |
+| `vbridge_task_cancel` | Stop sampling one task; its pending briefs become undelivered. | `connection?`, `task` (required) | D=false, I, OW | `watcher.cancel()` |
+| `vbridge_task_briefs` | Claim the pending briefs of one connection under a lease. | `connection?`, `task?`, `lease_ms?` | RO, I | `watcher.claim()` |
+| `vbridge_task_wait` | Long-poll until a brief exists (claimed, with its lease) or `wait_ms` elapses. | `connection?`, `task?`, `wait_ms?`, `lease_ms?` | RO, I | `watcher.wait()` |
+| `vbridge_task_ack` | Ack a claimed brief with the lease id the claim returned; idempotent. | `connection?`, `brief`, `lease` (required) | RO, I | `watcher.ack()` |
+| `vbridge_task_sweep` | Run the stale check now and drop terminal tasks past retention; a pending brief is never removed. | `connection?` | D=false, I, OW | `watcher.sweep()` |
+| `vbridge_task_notify` | Admin only: `show`, `configure` or `run` the out-of-band notifier (argv array, absolute `argv[0]`, never a shell command; the brief reaches it over stdin or a configured file). | `action` (required), `connection?`, `argv?[]`, `mode?`, `file?`, `timeout_sec?`, `enabled?` | D=false, I=false, OW | `watcher.notifierStatus()` / `configureNotifier()` / `flushNotifier()` |
 
 Claiming, waiting and acking are annotated read-only because they touch only the ledger —
 the same reason they stay in the `readOnly` scope (section 4.4).
@@ -386,17 +414,21 @@ the same reason they stay in the `readOnly` scope (section 4.4).
 
 | Tool | Description | Arguments | Hints | Upstream counterpart |
 | --- | --- | --- | --- | --- |
-| `vb_list_libraries` | Libraries visible in the running session. | — | RO, I, OW | `list_libraries` |
-| `vb_list_cells` | Cells and views of one library. | `lib` | RO, I, OW | `list_cells` |
-| `vb_check_schematic` | `schCheck` + `dbSave` with scoped CIW diagnostics. | `lib`, `cell`, `view?` | D=false, I, OW | `check_schematic` |
-| `vb_screenshot` | Capture a Virtuoso window; returns an image block and a saved path. | `window?`, `path?` | D=false, I=false, OW | `screenshot` |
-| `vb_simulate` | Run one `.scs` netlist and return stats + chart path. | `netlist`, `mode?`, `timeout_sec?` | D=false, I=false, OW | `simulate` |
-| `vb_read_waveform` | PSF statistics and optional samples at nearest time points. | `path`, `signals?[]`, `at?[]` | RO, I | `read_waveform` |
-| `vb_search_docs` | Search installed Cadence documentation. | `query`, `limit?` | RO, I, OW | `search_docs` |
-| `vb_lookup_skill` | Find SKILL functions by name fragment. | `query` | RO, I | `lookup_skill` |
-| `vb_describe_skill` | Documentation for one SKILL function. | `func` | RO, I | `describe_skill` |
-| `vb_load_file` | Load a local `.il` file into Virtuoso. | `path`, `timeout_sec?` | D, I=false, OW | `load_file` |
-| `vb_ciw` | Recent CIW transcript lines for diagnostics. | `runtime?`, `lines?` | RO, I, OW | — (plugin-only) |
+| `vbridge_list_libraries` | Libraries visible in the running session, each with its path and technology library. | `connection?`, `runtime?` | RO, I, OW | `list_libraries` |
+| `vbridge_list_cells` | Cells and views of one library, by name. | `lib`, `connection?`, `runtime?` | RO, I, OW | `list_cells` |
+| `vbridge_check_schematic` | `schCheck` + `dbSave` with scoped CIW diagnostics. | `lib`, `cell`, `view?`, `connection?`, `runtime?` | D=false, I, OW | `check_schematic` |
+| `vbridge_screenshot` | Capture a Virtuoso window; returns an image block and a saved path. | `window?`, `path?`, `connection?`, `runtime?` | D=false, I=false, OW | `screenshot` |
+| `vbridge_simulate` | Run one `.scs` netlist and return stats + chart path. | `netlist`, `mode?`, `timeout_sec?`, `connection?`, `runtime?` | D=false, I=false, OW | `simulate` |
+| `vbridge_read_waveform` | PSF per-signal statistics; the raw samples stay behind `vbridge_api_call`. | `path`, `signals?[]`, `at?[]`, `connection?`, `runtime?` | RO, I | `read_waveform` |
+| `vbridge_search_docs` | Search installed Cadence documentation; returns the matching hits only. | `query`, `limit?`, `connection?`, `runtime?` | RO, I, OW | `search_docs` |
+| `vbridge_lookup_skill` | Find SKILL functions by name fragment; documentation only. | `query`, `connection?`, `runtime?` | RO, I | `lookup_skill` |
+| `vbridge_describe_skill` | Documentation for one SKILL function; running it needs `vbridge_evaluate`. | `func`, `connection?`, `runtime?` | RO, I | `describe_skill` |
+| `vbridge_load_file` | Load a local `.il` file into Virtuoso. | `path`, `timeout_sec?`, `connection?`, `runtime?` | D, I=false, OW | `load_file` |
+| `vbridge_ciw` | Recent CIW transcript lines for diagnostics. | `connection?`, `runtime?`, `lines?` | RO, I, OW | — (plugin-only) |
+
+`connection` and `runtime` name the runtime a verb means; without one the call lands
+on the default connection's runtime, or on the only live one, and is refused when
+several are live.
 
 That is **35 core + 11 extended = 46 tools**; a `readonly` deployment exposes 11.
 Section 5.4 records what changed from the DSH tools; sections 5.5-5.10 cover omissions,
@@ -422,59 +454,59 @@ appear:
 
 * **Split, same behavior** — the action name becomes the tool name; arguments are narrowed
   and typed; annotations are per operation.
-* **Changed behavior** — the shared runtime forces new rules: `vb_stop` refuses while other
+* **Changed behavior** — the shared runtime forces new rules: `vbridge_stop` refuses while other
   agents are active, admin operations require the `admin` scope instead of a DSH permission
   card, and some DSH action pairs are merged.
-* **New verb, no DSH equivalent** — the upstream-parity domain verbs and `vb_ciw`.
+* **New verb, no DSH equivalent** — the upstream-parity domain verbs and `vbridge_ciw`.
 
 | MCP tool | Nearest DSH surface | Difference and why |
 | --- | --- | --- |
-| `vb_status` | `runtime action=status` | Action enum removed; `sections` narrows the payload so an external agent does not pay for the whole state. |
-| `vb_connections` | `runtime action=connections` | Same data; connection editing is not an argument here. |
-| `vb_instances` | `runtime action=instances` | Same; `connection` stays optional. |
-| `vb_host_key` | `runtime action=host_key` | Same, read-only. |
-| `vb_ping` | `runtime action=ping` | Same. |
-| `vb_test_connection` | `runtime action=test_connection` | Same. |
-| `vb_setup_status` | `setup action=status` + `preflight` | Two DSH actions folded into one tool with `preflight?`; saves a round trip. |
-| `vb_setup_diagnose` | `setup action=diagnose` | Same. |
-| `vb_script_status` | `script action=status` | DSH returns formatted text; MCP returns the structured job snapshot so another agent can branch on `state`, with the CIW block kept separately. |
-| `vb_script_list` | `script action=list` | Adds `limit`/`cursor`; DSH returns a text list. |
-| `vb_api_describe` | `api action=describe` | Same three zoom levels; the `action` field disappears because the tool is the action. |
-| `vb_start` | `runtime action=start` | Same behavior; `subInstance` becomes `sub_instance` (MCP naming) and `connection` is optional. |
-| `vb_stop` | `runtime action=stop` | New conflict check on other agents' active actions and `force` (admin). DSH stop never refuses, which is unsafe when one runtime is shared. |
-| `vb_restart` | `runtime action=restart` | Same new conflict check. |
-| `vb_select_instance` | `runtime action=select_instance` | Same. |
-| `vb_deploy_daemon` | `runtime action=deploy_daemon` | Same. |
-| `vb_evaluate` | `api action=call client.execute_skill` | New fixed verb: DSH needs the call action, target, method and a description to run one SKILL expression; this is one call and matches upstream's `evaluate`. |
-| `vb_api_call` | `api action=call` | `action` removed; `target` defaults to `client`; still the generic escape hatch. |
-| `vb_script_run` | `script action=run` | Same; `code`/`path` exclusivity is schema-enforced instead of a runtime error; `description` stays required. |
-| `vb_script_cancel` | `script action=cancel` | Same. |
-| `vb_trust_host` | `runtime action=trust_host` | Same fingerprint requirement; the `admin` scope replaces the DSH approval card. |
-| `vb_save_connection` | `runtime action=save_connection` | `connectionConfig` becomes `config`; admin scope; secret stays write-only. |
-| `vb_delete_connection` | `runtime action=delete_connection` | Same. |
-| `vb_setup_install` | `setup action=install` / `update` | The two DSH actions are the same operation here, so MCP has one tool; `recreate`, `confirm` and `wait_ms` are unchanged. |
-| `vb_setup_configure` | `setup action=configure` + `set_source` | Merged: `settings` and `source` are optional per call. |
-| `vb_clear_cache` | `setup action=clear_cache` | Same. |
-| `vb_list_libraries` | `api action=call client.library.list` | New fixed verb for upstream parity; DSH needs the generic call plus the method name. |
-| `vb_list_cells` | `api action=call client.execute_skill` | New fixed verb; no typed cells method exists (`client.library.get` returns only name, path and technology), so the DSH route is a raw `ddGetObj` SKILL expression. |
-| `vb_check_schematic` | `api action=call client.schematic.check_and_save` | New fixed verb; a typed schema prevents malformed schCheck calls. |
-| `vb_screenshot` | `api action=call client.screenshot` | New fixed verb that returns an image block; the DSH `api` tool returns text/JSON only. |
-| `vb_simulate` | none (script job or `spectre` call) | New fixed verb with a bounded timeout; DSH would need a script job or a raw API call. |
-| `vb_read_waveform` | none (PSF parser via script) | New fixed verb returning stats plus an image; DSH has no waveform verb. |
-| `vb_search_docs` | `api action=call client.search_docs` | New fixed verb; same underlying call. |
-| `vb_lookup_skill` | `api action=call client.find_skill` | New fixed verb; saves the caller from guessing the target and method. |
-| `vb_describe_skill` | `api action=call client.find_skill` | Same; upstream also resolves description through the same finder. |
-| `vb_load_file` | `api action=call client.load_il` | New fixed verb; one path argument instead of a generic call or a SKILL `load(...)`. |
-| `vb_ciw` | none | New: DSH only attaches CIW output to API/script results; an external agent needs an explicit read to diagnose a quiet failure. |
-| `vb_task_submit` | `virtuoso_bridge_watch_submit` | Same arguments in snake_case; over MCP a checker `path` must be absolute. DSH wakes the submitting session with a follow-up; MCP returns the brief to the caller instead. |
-| `vb_task_list` | `virtuoso_bridge_watch_list` | Same. |
-| `vb_task_status` | `virtuoso_bridge_watch_status` | Same. |
-| `vb_task_cancel` | `virtuoso_bridge_watch_cancel` | Same. |
-| `vb_task_briefs` | `virtuoso_bridge_watch_briefs` | Same; the lease owner is the MCP session instead of a DSH agent. |
-| `vb_task_ack` | `virtuoso_bridge_watch_ack` | Same. |
-| `vb_task_wait` | none | New: a DSH session is woken by the plugin, so it needs no long-poll; an MCP client holds this call until a brief exists or `wait_ms` elapses. |
-| `vb_task_sweep` | `virtuoso_bridge_watch_sweep` | Same. |
-| `vb_task_notify` | `virtuoso_bridge_watch_notify` (`show`/`run`) | MCP adds `configure`, which is `admin`-scoped because it stores a program to start on this machine; the DSH tool deliberately cannot configure it. |
+| `vbridge_status` | `runtime action=status` | Action enum removed; `sections` narrows the payload so an external agent does not pay for the whole state. |
+| `vbridge_connections` | `runtime action=connections` | Same data; connection editing is not an argument here. |
+| `vbridge_instances` | `runtime action=instances` | Same; `connection` stays optional. |
+| `vbridge_host_key` | `runtime action=host_key` | Same, read-only. |
+| `vbridge_ping` | `runtime action=ping` | Same. |
+| `vbridge_test_connection` | `runtime action=test_connection` | Same. |
+| `vbridge_setup_status` | `setup action=status` + `preflight` | Two DSH actions folded into one tool with `preflight?`; saves a round trip. |
+| `vbridge_setup_diagnose` | `setup action=diagnose` | Same. |
+| `vbridge_script_status` | `script action=status` | DSH returns formatted text; MCP returns the structured job snapshot so another agent can branch on `state`, with the CIW block kept separately. |
+| `vbridge_script_list` | `script action=list` | Adds `limit`/`cursor`; DSH returns a text list. |
+| `vbridge_api_describe` | `api action=describe` | Same three zoom levels; the `action` field disappears because the tool is the action. |
+| `vbridge_start` | `runtime action=start` | Same behavior; `subInstance` becomes `sub_instance` (MCP naming) and `connection` is optional. |
+| `vbridge_stop` | `runtime action=stop` | New conflict check on other agents' active actions and `force` (admin). DSH stop never refuses, which is unsafe when one runtime is shared. |
+| `vbridge_restart` | `runtime action=restart` | Same new conflict check. |
+| `vbridge_select_instance` | `runtime action=select_instance` | Same. |
+| `vbridge_deploy_daemon` | `runtime action=deploy_daemon` | Same. |
+| `vbridge_evaluate` | `api action=call client.execute_skill` | New fixed verb: DSH needs the call action, target, method and a description to run one SKILL expression; this is one call and matches upstream's `evaluate`. |
+| `vbridge_api_call` | `api action=call` | `action` removed; `target` defaults to `client`; still the generic escape hatch. |
+| `vbridge_script_run` | `script action=run` | Same; `code`/`path` exclusivity is schema-enforced instead of a runtime error; `description` stays required. |
+| `vbridge_script_cancel` | `script action=cancel` | Same. |
+| `vbridge_trust_host` | `runtime action=trust_host` | Same fingerprint requirement; the `admin` scope replaces the DSH approval card. |
+| `vbridge_save_connection` | `runtime action=save_connection` | `connectionConfig` becomes `config`; admin scope; secret stays write-only. |
+| `vbridge_delete_connection` | `runtime action=delete_connection` | Same. |
+| `vbridge_setup_install` | `setup action=install` / `update` | The two DSH actions are the same operation here, so MCP has one tool; `recreate`, `confirm` and `wait_ms` are unchanged. |
+| `vbridge_setup_configure` | `setup action=configure` + `set_source` | Merged: `settings` and `source` are optional per call. |
+| `vbridge_clear_cache` | `setup action=clear_cache` | Same. |
+| `vbridge_list_libraries` | `api action=call client.library.list` | New fixed verb for upstream parity; DSH needs the generic call plus the method name. |
+| `vbridge_list_cells` | `api action=call client.execute_skill` | New fixed verb; no typed cells method exists (`client.library.get` returns only name, path and technology), so the DSH route is a raw `ddGetObj` SKILL expression. |
+| `vbridge_check_schematic` | `api action=call client.schematic.check_and_save` | New fixed verb; a typed schema prevents malformed schCheck calls. |
+| `vbridge_screenshot` | `api action=call client.screenshot` | New fixed verb that returns an image block; the DSH `api` tool returns text/JSON only. |
+| `vbridge_simulate` | none (script job or `spectre` call) | New fixed verb with a bounded timeout; DSH would need a script job or a raw API call. |
+| `vbridge_read_waveform` | none (PSF parser via script) | New fixed verb returning stats plus an image; DSH has no waveform verb. |
+| `vbridge_search_docs` | `api action=call client.search_docs` | New fixed verb; same underlying call. |
+| `vbridge_lookup_skill` | `api action=call client.find_skill` | New fixed verb; saves the caller from guessing the target and method. |
+| `vbridge_describe_skill` | `api action=call client.find_skill` | Same; upstream also resolves description through the same finder. |
+| `vbridge_load_file` | `api action=call client.load_il` | New fixed verb; one path argument instead of a generic call or a SKILL `load(...)`. |
+| `vbridge_ciw` | none | New: DSH only attaches CIW output to API/script results; an external agent needs an explicit read to diagnose a quiet failure. |
+| `vbridge_task_submit` | `virtuoso_bridge_watch_submit` | Same arguments in snake_case; over MCP a checker `path` must be absolute. DSH wakes the submitting session with a follow-up; MCP returns the brief to the caller instead. |
+| `vbridge_task_list` | `virtuoso_bridge_watch_list` | Same. |
+| `vbridge_task_status` | `virtuoso_bridge_watch_status` | Same. |
+| `vbridge_task_cancel` | `virtuoso_bridge_watch_cancel` | Same. |
+| `vbridge_task_briefs` | `virtuoso_bridge_watch_briefs` | Same; the lease owner is the MCP session instead of a DSH agent. |
+| `vbridge_task_ack` | `virtuoso_bridge_watch_ack` | Same. |
+| `vbridge_task_wait` | none | New: a DSH session is woken by the plugin, so it needs no long-poll; an MCP client holds this call until a brief exists or `wait_ms` elapses. |
+| `vbridge_task_sweep` | `virtuoso_bridge_watch_sweep` | Same. |
+| `vbridge_task_notify` | `virtuoso_bridge_watch_notify` (`show`/`run`) | MCP adds `configure`, which is `admin`-scoped because it stores a program to start on this machine; the DSH tool deliberately cannot configure it. |
 
 ### 5.5 Deliberately omitted actions
 
@@ -483,13 +515,13 @@ purpose:
 
 | DSH capability | Why not a tool |
 | --- | --- |
-| `runtime action=list` | `vb_status` already lists runtimes. |
+| `runtime action=list` | `vbridge_status` already lists runtimes. |
 | `runtime action=detect_shell` | Configuration helper; belongs to the dashboard. |
 | `runtime action=orphans`, `stop_orphan` | Rare, destructive, needs the dashboard's context. Document the CLI/dashboard path. |
-| `setup action=preflight` | Folded into `vb_setup_status {preflight:true}`. |
-| `setup action=set_source` / `configure` split | Merged into `vb_setup_configure`. |
-| `setup action=caches` | `vb_setup_status` reports cache sizes; clearing is `vb_clear_cache`. |
-| Per-op schematic verbs (`add_part`, `add_wire`, ...) | The plugin's Python schematic API is richer; `vb_api_call`/`vb_script_run` reach it. Adding five thin verbs would drift from upstream. |
+| `setup action=preflight` | Folded into `vbridge_setup_status {preflight:true}`. |
+| `setup action=set_source` / `configure` split | Merged into `vbridge_setup_configure`. |
+| `setup action=caches` | `vbridge_setup_status` reports cache sizes; clearing is `vbridge_clear_cache`. |
+| Per-op schematic verbs (`add_part`, `add_wire`, ...) | The plugin's Python schematic API is richer; `vbridge_api_call`/`vbridge_script_run` reach it. Adding five thin verbs would drift from upstream. |
 | PDK filesystem tools | Server-local FS semantics do not match the plugin's remote-first model; use scripts or the upstream adapter. |
 
 ### 5.6 Output and error contract
@@ -507,7 +539,7 @@ purpose:
 * Errors: `isError: true` plus
   `structuredContent = {outcome: "failed" | "unknown", code, message, hint?, retryable,
   next_action, runtime?, request_id?}`. `outcome: "unknown"` means "do not resubmit;
-  inspect `vb_status` and the request metadata first".
+  inspect `vbridge_status` and the request metadata first".
 * Images: `{type:"image", mimeType:"image/png", data:...}` plus the saved path, never
   instead of it.
 * Pagination: `cursor` in, `nextCursor` out, page size 50, for connections,
@@ -537,7 +569,7 @@ Reads are confined to the resolved `instructionsDir` (prefix check, no `..`),
 | `spectre-run` | `netlist`, `mode?` | start -> simulate -> read waveform; lean save guidance |
 | `maestro-long-run` | `session` | run through the bridge Maestro API, poll with a script job, read only on confirmed completion — no MCP-side runner |
 | `connection-bringup` | `connection` | host key -> human trust -> start -> status; includes the CIW load-line step |
-| `simulation-watch` | `connection` | submit a `wait_for_simulation` watch, hold `vb_task_wait`, read the brief, ack it — no polling loop |
+| `simulation-watch` | `connection` | submit a `wait_for_simulation` watch, hold `vbridge_task_wait`, read the brief, ack it — no polling loop |
 
 Prompt text is static and versioned with the server; it never interpolates untrusted
 content beyond the declared arguments.
@@ -556,21 +588,21 @@ keeps working when it moves from upstream's server to this one.
 
 * `tools/list`, `resources/list` and `prompts/list` are paginated (page size 50, base64url
   offset cursor) and filtered by profile and scope; tools keep registry order. A session
-  that `initialize` detected as `handles` sees `vb_task_submit` with
+  that `initialize` detected as `handles` sees `vbridge_task_submit` with
   `execution.taskSupport: "required"`, and only the retrieval tools of its own delivery
   method.
 * Unknown methods, tools and arguments are rejected before a handler runs: `-32601` for a
   method, `-32602` for an unknown tool, a scope the token lacks, an argument error (the
   list is in `data.errors`) or a task-augmented call on a tool that does not support it.
   Tool names are stable, so no alias table was needed.
-* **Tasks extension (2025-11-25).** `tools/call` with `params.task` on `vb_task_submit`
+* **Tasks extension (2025-11-25).** `tools/call` with `params.task` on `vbridge_task_submit`
   answers at once with `{task: {taskId, status, createdAt, lastUpdatedAt, ttl,
   pollInterval?}}` and runs the submit in the background; `tasks/get`, `tasks/result`,
   `tasks/cancel` and `tasks/list` operate on that handle, every task response carries
   `_meta['io.modelcontextprotocol/related-task']`, and `tasks/result` holds up to five
   minutes before returning `-32000` with `retryAfterMs`. An unknown id and another token's
   id answer alike, so a task id is not probeable; a handle expires after its TTL (default
-  24 h, max 7 d) and is dropped when the token is rotated or revoked.
+  24 h, max 7 d) and is dropped when the token is revoked.
 * **Notification stream.** A `GET` with `Accept: text/event-stream` and a session header
   pushes `notifications/tasks/status` for the handles of that token, and only when the
   status or its message changed.
@@ -595,21 +627,21 @@ documented in `virtuoso-bridge-lite/mcp/README.md`, tested by
 | Transport | stdio only, line-delimited JSON-RPC | Streamable HTTP only |
 | Process model | Spawned per client; each process owns its client/tunnel/daemon | One server inside DSH; all clients share one runtime |
 | Runtime ownership | Upstream env vars; opens its own tunnel unless told otherwise | Plugin's managed tunnel/daemon/venv/workers |
-| Setup install | `startup` shells out to `virtuoso-bridge start` | `vb_setup_install` + `vb_setup_status`/`diagnose` |
+| Setup install | `startup` shells out to `virtuoso-bridge start` | `vbridge_setup_install` + `vbridge_setup_status`/`diagnose` |
 | Connection profiles | None (environment only) | Full CRUD, host/jump/role fields, write-only secrets |
-| Host-key trust | Not exposed | `vb_host_key` + explicit `vb_trust_host` |
-| Instance selection | Not exposed | `vb_instances` + `vb_select_instance` (auto sessions) |
-| Daemon deploy | Only via `startup` | `vb_deploy_daemon` with the CIW load line |
-| Generic SKILL | `evaluate` | `vb_evaluate` (same semantics) |
-| Generic Python | None | `vb_api_call` + `vb_script_run` (batched, venv, workers) |
-| API introspection | None (fixed tools) | `vb_api_describe` (three zoom levels) |
+| Host-key trust | Not exposed | `vbridge_host_key` + explicit `vbridge_trust_host` |
+| Instance selection | Not exposed | `vbridge_instances` + `vbridge_select_instance` (auto sessions) |
+| Daemon deploy | Only via `startup` | `vbridge_deploy_daemon` with the CIW load line |
+| Generic SKILL | `evaluate` | `vbridge_evaluate` (same semantics) |
+| Generic Python | None | `vbridge_api_call` + `vbridge_script_run` (batched, venv, workers) |
+| API introspection | None (fixed tools) | `vbridge_api_describe` (three zoom levels) |
 | Curated domain verbs | 26 tools | 11 in `extended`; the rest reachable generically |
-| Script jobs | None | `vb_script_run/status/list/cancel` |
-| Watch tasks | None | `vb_task_*` over the plugin's durable ledger; a brief is claimed or waited for, never pushed into a foreign session |
-| Task handles | Not exposed | `tasks/get|result|cancel|list` on a task-augmented `vb_task_submit`, bound to the calling token |
+| Script jobs | None | `vbridge_script_run/status/list/cancel` |
+| Watch tasks | None | `vbridge_task_*` over the plugin's durable ledger; a brief is claimed or waited for, never pushed into a foreign session |
+| Task handles | Not exposed | `tasks/get|result|cancel|list` on a task-augmented `vbridge_task_submit`, bound to the calling token |
 | Server-to-client stream | Not exposed | `GET` with `Accept: text/event-stream` delivering `notifications/tasks/status` |
-| Out-of-band notifier | None | admin-scoped `vb_task_notify`: argv array, absolute `argv[0]`, no shell, brief over stdin or a file |
-| CIW diagnostics | Returned inside tool payloads | Attached to every call + `vb_ciw` |
+| Out-of-band notifier | None | admin-scoped `vbridge_task_notify`: argv array, absolute `argv[0]`, no shell, brief over stdin or a file |
+| CIW diagnostics | Returned inside tool payloads | Attached to every call + `vbridge_ciw` |
 | Resources | `virtuoso://status`, `skill://...` | same plus state/connections/runtime/tasks/docs |
 | Prompts | 3 | 5 (3 workflows + connection bring-up + simulation watch) |
 | Skills extension | Yes | Yes, same extension and URI scheme |
@@ -623,40 +655,40 @@ documented in `virtuoso-bridge-lite/mcp/README.md`, tested by
 
 | Upstream tool | Plugin MCP equivalent | Decision |
 | --- | --- | --- |
-| `status` | `vb_status` (+ `vb_ping`, `vb_setup_status`) | Superset; plugin adds setup/instance/dialog/agent state |
-| `startup` | `vb_setup_install` -> `vb_deploy_daemon` -> `vb_start` | Split by concern; still requires the human CIW load line |
-| `evaluate` | `vb_evaluate` | Exact parity (name, 64k cap, timeout bounds) |
-| `search_docs` | `vb_search_docs` (extended) | Parity; also reachable via `vb_api_call` |
-| `list_libraries` | `vb_list_libraries` (extended) | Parity |
-| `list_cells` | `vb_list_cells` (extended) | Parity |
-| `check_schematic` | `vb_check_schematic` (extended) | Parity (schCheck + dbSave + diagnostics) |
-| `screenshot` | `vb_screenshot` (extended) | Parity; image block + path |
-| `simulate` | `vb_simulate` (extended) | Parity for one netlist |
-| `simulate_many` | — (use `vb_script_run` with a parallel loop) | No new batch runner in the plugin |
-| `read_waveform` | `vb_read_waveform` (extended) | Parity for local/workspace PSF |
-| `lookup_skill` | `vb_lookup_skill` (extended) | Parity |
-| `describe_skill` | `vb_describe_skill` (extended) | Parity |
-| `load_file` | `vb_load_file` (extended) | Parity |
-| `new_schematic` | `vb_api_call client.schematic.create` | Generic; no thin verb |
-| `add_part` | `vb_api_call client.schematic.*` | Generic |
-| `add_pin` | `vb_api_call client.schematic.*` | Generic |
-| `add_wire` | `vb_api_call client.schematic.*` | Generic |
-| `build_schematic` | `vb_api_call client.schematic.*` or `vb_script_run` | Generic; the Python API is richer |
-| `run_test` | `vb_api_call` Maestro API + existing Maestro jobs | No MCP-side job runner by design; a long run is watched with `vb_task_submit` |
-| `test_results` | `vb_api_call` Maestro reader | Same reason |
-| `check_netlist` | `vb_script_run` over the netlist skill script | It is a skill script, not a bridge API |
-| `capture_session` | `vb_api_call client.snapshot` (v2 may add a verb) | Generic in v1 |
-| `list_pdk` | — (use `vb_script_run` with the `pdk.*` helpers) | Server-local FS semantics do not match the remote-first runtime |
+| `status` | `vbridge_status` (+ `vbridge_ping`, `vbridge_setup_status`) | Superset; plugin adds setup/instance/dialog/agent state |
+| `startup` | `vbridge_setup_install` -> `vbridge_deploy_daemon` -> `vbridge_start` | Split by concern; still requires the human CIW load line |
+| `evaluate` | `vbridge_evaluate` | Exact parity (name, 64k cap, timeout bounds) |
+| `search_docs` | `vbridge_search_docs` (extended) | Parity; also reachable via `vbridge_api_call` |
+| `list_libraries` | `vbridge_list_libraries` (extended) | Parity |
+| `list_cells` | `vbridge_list_cells` (extended) | Parity |
+| `check_schematic` | `vbridge_check_schematic` (extended) | Parity (schCheck + dbSave + diagnostics) |
+| `screenshot` | `vbridge_screenshot` (extended) | Parity; image block + path |
+| `simulate` | `vbridge_simulate` (extended) | Parity for one netlist |
+| `simulate_many` | — (use `vbridge_script_run` with a parallel loop) | No new batch runner in the plugin |
+| `read_waveform` | `vbridge_read_waveform` (extended) | Parity for local/workspace PSF |
+| `lookup_skill` | `vbridge_lookup_skill` (extended) | Parity |
+| `describe_skill` | `vbridge_describe_skill` (extended) | Parity |
+| `load_file` | `vbridge_load_file` (extended) | Parity |
+| `new_schematic` | `vbridge_api_call client.schematic.create` | Generic; no thin verb |
+| `add_part` | `vbridge_api_call client.schematic.*` | Generic |
+| `add_pin` | `vbridge_api_call client.schematic.*` | Generic |
+| `add_wire` | `vbridge_api_call client.schematic.*` | Generic |
+| `build_schematic` | `vbridge_api_call client.schematic.*` or `vbridge_script_run` | Generic; the Python API is richer |
+| `run_test` | `vbridge_api_call` Maestro API + existing Maestro jobs | No MCP-side job runner by design; a long run is watched with `vbridge_task_submit` |
+| `test_results` | `vbridge_api_call` Maestro reader | Same reason |
+| `check_netlist` | `vbridge_script_run` over the netlist skill script | It is a skill script, not a bridge API |
+| `capture_session` | `vbridge_api_call client.snapshot` (v2 may add a verb) | Generic in v1 |
+| `list_pdk` | — (use `vbridge_script_run` with the `pdk.*` helpers) | Server-local FS semantics do not match the remote-first runtime |
 | `search_pdk` | — (same) | Same |
 | `describe_pdk` | — (same) | Same |
-| — | `vb_connections`, `vb_host_key`, `vb_trust_host`, `vb_instances`, `vb_select_instance`, `vb_deploy_daemon`, `vb_save_connection`, `vb_delete_connection`, `vb_setup_*`, `vb_clear_cache`, `vb_script_*`, `vb_api_describe`, `vb_api_call`, `vb_ciw`, `vb_task_*` | Plugin-only; no upstream equivalent |
+| — | `vbridge_connections`, `vbridge_host_key`, `vbridge_trust_host`, `vbridge_instances`, `vbridge_select_instance`, `vbridge_deploy_daemon`, `vbridge_save_connection`, `vbridge_delete_connection`, `vbridge_setup_*`, `vbridge_clear_cache`, `vbridge_script_*`, `vbridge_api_describe`, `vbridge_api_call`, `vbridge_ciw`, `vb_task_*` | Plugin-only; no upstream equivalent |
 
 ### 6.3 Where the two surfaces genuinely differ
 
 1. **Ownership.** Upstream's tools assume "this process is the bridge". The plugin's tools
    assume "this profile has one bridge, and you are one of several callers". That is why
-   `vb_stop` needs a conflict/force model, `vb_status` reports attached agents, and
-   `vb_start` can return `waiting`/`needs-trust` rather than a ready session.
+   `vbridge_stop` needs a conflict/force model, `vbridge_status` reports attached agents, and
+   `vbridge_start` can return `waiting`/`needs-trust` rather than a ready session.
 2. **Granularity.** Upstream pre-bakes 26 domain operations because it has no reflective
    API. The plugin already ships a reflective surface (`describe`/`call`) plus a
    Python runner, so MCP should expose that power instead of re-encoding every verb. The 11
@@ -700,7 +732,7 @@ documented in `virtuoso-bridge-lite/mcp/README.md`, tested by
 ### 6.6 Coexistence
 
 * Tool names cannot collide: this server prefixes `vb_` and is registered under its own
-  server key (`vb-dsh`).
+  server key (`vbridge-dsh`).
 * **Do not point both servers at the same CIW by default.** Upstream's adapter opens its own
   tunnel and daemon; the plugin owns a tunnel and a daemon for the same fixed port. Two
   managers can fight over the port, the daemon token and the daemon setup directory.
@@ -733,7 +765,7 @@ contain `mcp/README.md`, and nothing in it names the upstream tools.
 * 14 are reachable through `virtuoso_bridge_api action=call` (for example `evaluate` →
   `client.execute_skill`, `list_libraries` → `client.library.list`, `check_schematic` →
   `client.schematic.check_and_save`, `run_test` → `client.maestro.run_and_wait`, `load_file`
-  → `client.load_il`). Two of these are split rather than one call: `status` is `vb_status`
+  → `client.load_il`). Two of these are split rather than one call: `status` is `vbridge_status`
   plus `spectre.check_license`, and `startup` is setup, deploy and start. `simulate` and
   `simulate_many` only use the sidecar's pre-built simulator defaults unless a script
   constructs a new `SpectreSimulator`.
@@ -769,7 +801,7 @@ new operations.
 The phases below are the plan of record. The shipped layout differs in a few places: the
 error helpers live in `lib/mcp/protocol.js`, redaction and the extended verbs live in
 `lib/mcp/handlers.js`, no alias table or live smoke script was needed, and the watch tasks
-(`lib/watch/`, `vb_task_*`) were added after Phase 2. The file map at the end of this
+(`lib/watch/`, `vbridge_task_*`) were added after Phase 2. The file map at the end of this
 section lists what exists.
 
 ### Phase 0 — protocol kernel (1–2 sessions)
@@ -805,7 +837,7 @@ Files: `lib/mcp/handlers.js`, `lib/mcp/redact.js`,
 * 35 core tools with redaction and error mapping; agent attribution
   (`mcp:<client>/<session>`); CIW block formatting reused from `lib/ciw-output.js`;
   results-cache paths reused.
-* Conflict model for `vb_stop` (active agents) and `force`.
+* Conflict model for `vbridge_stop` (active agents) and `force`.
 * Acceptance: stub-manager tests per tool, one live smoke (status -> start -> evaluate
   `1+1` -> script -> stop), dashboard shows the MCP client.
 
@@ -820,9 +852,9 @@ Files: `lib/mcp/resources.js`, `lib/mcp/prompts.js`, tests.
 
 Files: `lib/mcp/domain.js`, tests + live smoke.
 
-* Verify each mapping against `vb_api_describe` on a live runtime before shipping.
-* `vb_simulate`/`vb_read_waveform` with image blocks and structured stats;
-  `vb_screenshot` writes to the results cache.
+* Verify each mapping against `vbridge_api_describe` on a live runtime before shipping.
+* `vbridge_simulate`/`vbridge_read_waveform` with image blocks and structured stats;
+  `vbridge_screenshot` writes to the results cache.
 * Acceptance: list/check/screenshot smoke; others stub-tested; no invented method names.
 
 ### Phase 5 — docs, site, packaging (1 session)
@@ -859,8 +891,8 @@ Files: `lib/mcp/domain.js`, tests + live smoke.
 | --- | --- |
 | Protocol | framing, batch, notifications, unknown method, invalid params, version negotiation, 202 responses |
 | Registry | unique names, schema validity, hints/scope consistency, profile and scope filtering, pagination |
-| HTTP | auth missing/bad/rotated, loopback-only, cross-origin rejection, body cap, session TTL, notification-stream framing |
-| Tools | stub-manager tests per tool; error mapping; redaction; conflict on `vb_stop`; `force` |
+| HTTP | auth missing/bad/revoked, loopback-only, cross-origin rejection, body cap, session TTL, notification-stream framing |
+| Tools | stub-manager tests per tool; error mapping; redaction; conflict on `vbridge_stop`; `force` |
 | Watch | ledger durability and leases, scheduler timing with injected clocks, checker contract, predicates, stale check, wake, notifier, DSH tools, MCP pull and long-poll, task handles, stream |
 | Domain | mapping table snapshot; argument parity with upstream where names match |
 | Security | scope matrix, secret never in output, resource traversal, token not in logs/state |
@@ -878,8 +910,8 @@ checks in `docs/plugin-guide.md`. MCP tests need neither Python nor a live serve
 
 | Risk | Mitigation |
 | --- | --- |
-| An MCP agent stops or restarts the runtime under a DSH agent | `vb_stop` conflict on active actions; `force` is admin; annotations; dashboard activity |
-| Token copied into a shared dotfile or logs | copy-once token, rotate button, never log; treat the copied client config as a credential |
+| An MCP agent stops or restarts the runtime under a DSH agent | `vbridge_stop` conflict on active actions; `force` is admin; annotations; dashboard activity |
+| Token copied into a shared dotfile or logs | copy-once token, revoke button, never log; treat the copied client config as a credential |
 | Long tools outlive client timeouts | return job ids/pending for install and scripts; a long wait belongs in a watch task or a task handle; never auto-retry |
 | DSH not running when an MCP client connects | loopback connection refused; the copied config is inert until DSH starts, and the guide documents the error |
 | Two MCP servers (upstream + plugin) fight over port/daemon | `vb_` prefix, coexistence guidance, no auto-config of both |
@@ -906,11 +938,11 @@ checks in `docs/plugin-guide.md`. MCP tests need neither Python nor a live serve
 4. Is SSE needed in v1 beyond progress? Resolved: the `GET` stream ships and carries
    `notifications/tasks/status` for the calling token's handles; a POST reply never turns
    into SSE.
-5. `vb_read_waveform` local-path semantics: accept only workspace/local paths, or add a
+5. `vbridge_read_waveform` local-path semantics: accept only workspace/local paths, or add a
    transfer step for remote PSF files? Start local-only, document it.
 6. Compat mode (upstream server pointed at the plugin tunnel): does upstream honor the
    plugin's exported env for token and restart? Spike before documenting.
-7. Should `vb_api_call` have a deny-list for obviously destructive methods under
+7. Should `vbridge_api_call` have a deny-list for obviously destructive methods under
    `standard`? A deny-list is false security; scopes and docs are the boundary for now.
 
 ---
@@ -922,12 +954,12 @@ checks in `docs/plugin-guide.md`. MCP tests need neither Python nor a live serve
 - [ ] All MCP calls appear in the dashboard with client attribution.
 - [ ] At matching scope, `readonly` lists 11 tools, `core` 35, `extended` 46; no tool
       can exceed its scope.
-- [ ] `vb_stop` refuses while another agent is active unless `force`.
+- [ ] `vbridge_stop` refuses while another agent is active unless `force`.
 - [ ] Every response with an unknown outcome carries request metadata and a "do not retry"
       instruction.
 - [ ] No secret appears in any response, resource, log or state snapshot.
 - [ ] A watch submitted over MCP outlives the session, and its brief is claimable with
-      `vb_task_briefs`/`vb_task_wait` or through a task handle; a brief never authorizes
+      `vbridge_task_briefs`/`vbridge_task_wait` or through a task handle; a brief never authorizes
       cancelling anything on the server.
 - [ ] A token cannot read another token's task handle, and no MCP call wakes a DSH session
       it does not own.
@@ -953,7 +985,7 @@ The tool list and comparison above were derived from the repository at the pinne
 * `lib/manager.js` — public manager surface (`callApi` 2712, `describeApi` 2754,
   `runScript`/`getScript`/`listScripts`/`cancelScript`, connection/instance/deploy methods).
 * `lib/watch/*.js` and `runtime/watch_probe.py` — the ledger, scheduler, checker contract,
-  predicates, stale check, wake, notifier and resource probe behind `vb_task_*`.
+  predicates, stale check, wake, notifier and resource probe behind `vbridge_task_*`.
 * `lib/http.js` — dashboard endpoints, token auth and same-origin policy.
 * `runtime/vb_sidecar.py` — sidecar methods (`status`, `describe`, `call`, `ciw`, `dialogs`,
   `working_dir`, and the rest).
@@ -966,4 +998,4 @@ The tool list and comparison above were derived from the repository at the pinne
   reuse for contract tests.
 
 All manager and sidecar names are taken from those sources; the extended verbs still need a
-live `vb_api_describe` verification before implementation (section 7, Phase 4).
+live `vbridge_api_describe` verification before implementation (section 7, Phase 4).

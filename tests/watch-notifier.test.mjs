@@ -449,7 +449,7 @@ test('the notifier tool needs the admin scope', async () => {
     const init = await initialize(server)
     await manager.store.update({ mcp: { scope: 'standard' } })
     const refused = await server.dispatch(
-      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'vb_task_notify', arguments: { action: 'show' } } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'vbridge_task_notify', arguments: { action: 'show' } } },
       init.session,
       'test-key',
       {},
@@ -459,7 +459,7 @@ test('the notifier tool needs the admin scope', async () => {
 
     await manager.store.update({ mcp: { scope: 'admin' } })
     const allowed = await server.dispatch(
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'vb_task_notify', arguments: { action: 'show' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'vbridge_task_notify', arguments: { action: 'show' } } },
       init.session,
       'test-key',
       {},

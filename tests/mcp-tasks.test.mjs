@@ -1,17 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { TASKS_CAPABILITY, createFakeServer, createRequest, createWatchHarness, FINISHED, initialize, responseRecorder, until } from './mcp-fixtures.mjs'
+import {
+  TASKS_CAPABILITY,
+  createFakeServer,
+  createRequest,
+  createWatchHarness,
+  FINISHED,
+  initialize,
+  issueToken,
+  openSession,
+  postJson,
+  responseRecorder,
+  until,
+} from './mcp-fixtures.mjs'
 
 const TASK_TOOLS = [
-  'vb_task_submit',
-  'vb_task_list',
-  'vb_task_status',
-  'vb_task_cancel',
-  'vb_task_briefs',
-  'vb_task_wait',
-  'vb_task_ack',
-  'vb_task_sweep',
-  'vb_task_notify',
+  'vbridge_task_submit',
+  'vbridge_task_list',
+  'vbridge_task_status',
+  'vbridge_task_cancel',
+  'vbridge_task_briefs',
+  'vbridge_task_wait',
+  'vbridge_task_ack',
+  'vbridge_task_sweep',
+  'vbridge_task_notify',
 ]
 
 const createHarness = createWatchHarness
@@ -23,10 +35,10 @@ test('the watch tools follow the profile and scope filters', async () => {
   const h = await createHarness()
   try {
     const init = await initialize(h.server)
-    // The default session holds a long-poll, so vb_task_briefs is not offered.
+    // The default session holds a long-poll, so vbridge_task_briefs is not offered.
     const listed = await listNames(h, init.session)
     for (const name of TASK_TOOLS) {
-      if (name === 'vb_task_briefs') assert.ok(!listed.includes(name), name)
+      if (name === 'vbridge_task_briefs') assert.ok(!listed.includes(name), name)
       else assert.ok(listed.includes(name), name)
     }
 
@@ -36,21 +48,21 @@ test('the watch tools follow the profile and scope filters', async () => {
 
     await h.manager.store.update({ mcp: { profile: 'core', scope: 'readOnly' } })
     const core = await listNames(h, init.session, 4)
-    assert.ok(core.includes('vb_task_list'))
-    assert.ok(core.includes('vb_task_status'))
-    assert.ok(core.includes('vb_task_wait'))
-    assert.ok(core.includes('vb_task_ack'))
-    assert.ok(!core.includes('vb_task_submit'))
-    assert.ok(!core.includes('vb_task_cancel'))
-    assert.ok(!core.includes('vb_task_sweep'))
-    assert.ok(!core.includes('vb_task_notify'))
+    assert.ok(core.includes('vbridge_task_list'))
+    assert.ok(core.includes('vbridge_task_status'))
+    assert.ok(core.includes('vbridge_task_wait'))
+    assert.ok(core.includes('vbridge_task_ack'))
+    assert.ok(!core.includes('vbridge_task_submit'))
+    assert.ok(!core.includes('vbridge_task_cancel'))
+    assert.ok(!core.includes('vbridge_task_sweep'))
+    assert.ok(!core.includes('vbridge_task_notify'))
 
-    const submit = await h.call(init.session, 'vb_task_submit', { kind: 'wait_for_resource' })
+    const submit = await h.call(init.session, 'vbridge_task_submit', { kind: 'wait_for_resource' })
     assert.equal(submit.error.code, -32602)
     assert.match(submit.error.message, /standard scope/)
-    const sweep = await h.call(init.session, 'vb_task_sweep', {})
+    const sweep = await h.call(init.session, 'vbridge_task_sweep', {})
     assert.match(sweep.error.message, /admin scope/)
-    const notify = await h.call(init.session, 'vb_task_notify', { action: 'show' })
+    const notify = await h.call(init.session, 'vbridge_task_notify', { action: 'show' })
     assert.match(notify.error.message, /admin scope/)
   } finally {
     await h.dispose()
@@ -65,20 +77,20 @@ test('initialize detects the one delivery method this client can use', async () 
     assert.deepEqual(handles.response.result.capabilities.tasks, TASKS_CAPABILITY.tasks)
     assert.equal(handles.session.delivery, 'handles')
     assert.match(handles.response.result.instructions, /tasks\/result/)
-    assert.ok(!handles.response.result.instructions.includes('vb_task_wait'))
+    assert.ok(!handles.response.result.instructions.includes('vbridge_task_wait'))
     const handleNames = await listNames(h, handles.session)
-    assert.ok(!handleNames.includes('vb_task_wait'))
-    assert.ok(!handleNames.includes('vb_task_briefs'))
+    assert.ok(!handleNames.includes('vbridge_task_wait'))
+    assert.ok(!handleNames.includes('vbridge_task_briefs'))
 
     // No tasks capability: the session holds a long-poll instead.
     const waiting = await initialize(h.server)
     assert.equal(waiting.response.result.capabilities.tasks, undefined)
     assert.equal(waiting.session.delivery, 'wait')
-    assert.match(waiting.response.result.instructions, /vb_task_wait/)
-    assert.ok(!waiting.response.result.instructions.includes('vb_task_briefs'))
+    assert.match(waiting.response.result.instructions, /vbridge_task_wait/)
+    assert.ok(!waiting.response.result.instructions.includes('vbridge_task_briefs'))
     const waitNames = await listNames(h, waiting.session)
-    assert.ok(waitNames.includes('vb_task_wait'))
-    assert.ok(!waitNames.includes('vb_task_briefs'))
+    assert.ok(waitNames.includes('vbridge_task_wait'))
+    assert.ok(!waitNames.includes('vbridge_task_briefs'))
 
     // A version without tasks falls back even when the client declares the capability.
     const old = await initialize(h.server, undefined, { protocolVersion: '2024-11-05', capabilities: TASKS_CAPABILITY })
@@ -90,11 +102,11 @@ test('initialize detects the one delivery method this client can use', async () 
     const pulling = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     assert.equal(pulling.session.delivery, 'pull')
     const pullNames = await listNames(h, pulling.session)
-    assert.ok(pullNames.includes('vb_task_briefs'))
-    assert.ok(!pullNames.includes('vb_task_wait'))
+    assert.ok(pullNames.includes('vbridge_task_briefs'))
+    assert.ok(!pullNames.includes('vbridge_task_wait'))
     assert.equal(pulling.response.result.capabilities.tasks, undefined)
     // The submit stays; it just carries no task support in this mode.
-    const submit = (await h.request(pulling.session, 5, 'tools/list', {})).result.tools.find((tool) => tool.name === 'vb_task_submit')
+    const submit = (await h.request(pulling.session, 5, 'tools/list', {})).result.tools.find((tool) => tool.name === 'vbridge_task_submit')
     assert.equal(submit.execution, undefined)
   } finally {
     await h.dispose()
@@ -105,12 +117,12 @@ test('a session is refused the tools of another delivery method', async () => {
   const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
   try {
     const waiting = await initialize(h.server)
-    const briefs = await h.call(waiting.session, 'vb_task_briefs', {})
+    const briefs = await h.call(waiting.session, 'vbridge_task_briefs', {})
     assert.equal(briefs.error.code, -32602)
     assert.match(briefs.error.message, /not part of this session's wait delivery/)
 
     const augmented = await h.request(waiting.session, 3, 'tools/call', {
-      name: 'vb_task_submit',
+      name: 'vbridge_task_submit',
       arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 } },
       task: {},
     })
@@ -123,10 +135,10 @@ test('a session is refused the tools of another delivery method', async () => {
 
     // A handles session has no other way to read a brief, so a plain submit is refused.
     const handles = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
-    const plain = await h.call(handles.session, 'vb_task_submit', { kind: 'wait_for_resource' })
+    const plain = await h.call(handles.session, 'vbridge_task_submit', { kind: 'wait_for_resource' })
     assert.equal(plain.error.code, -32602)
     assert.match(plain.error.message, /task: \{\}/)
-    const wait = await h.call(handles.session, 'vb_task_wait', { wait_ms: 0 })
+    const wait = await h.call(handles.session, 'vbridge_task_wait', { wait_ms: 0 })
     assert.equal(wait.error.code, -32602)
     assert.match(wait.error.message, /tasks\/result/)
   } finally {
@@ -138,7 +150,7 @@ test('a brief is claimed once and only its own lease acks it', async () => {
   const h = await createHarness({ checker: () => FINISHED, delivery: 'pull' })
   try {
     const init = await initialize(h.server)
-    const submitted = await h.call(init.session, 'vb_task_submit', {
+    const submitted = await h.call(init.session, 'vbridge_task_submit', {
       kind: 'wait_for_simulation',
       code: 'print(1)',
       label: 'corner sweep',
@@ -152,22 +164,22 @@ test('a brief is claimed once and only its own lease acks it', async () => {
     assert.equal(value.task.origin.sessionId, init.session.id)
     assert.equal(value.task.origin.client, 'test-client')
 
-    const relative = await h.call(init.session, 'vb_task_submit', { kind: 'wait_for_simulation', path: 'checker.py' })
+    const relative = await h.call(init.session, 'vbridge_task_submit', { kind: 'wait_for_simulation', path: 'checker.py' })
     assert.equal(relative.result.isError, true)
     assert.match(relative.result.content[0].text, /must be absolute/)
 
-    const claimed = await h.call(init.session, 'vb_task_briefs', {})
+    const claimed = await h.call(init.session, 'vbridge_task_briefs', {})
     const briefs = claimed.result.structuredContent.briefs
     assert.equal(briefs.length, 1)
     assert.ok(briefs[0].leaseId)
-    const again = await h.call(init.session, 'vb_task_briefs', {})
+    const again = await h.call(init.session, 'vbridge_task_briefs', {})
     assert.deepEqual(again.result.structuredContent.briefs, [])
 
-    const wrong = await h.call(init.session, 'vb_task_ack', { brief: briefs[0].briefId, lease: 'lease_nope' })
+    const wrong = await h.call(init.session, 'vbridge_task_ack', { brief: briefs[0].briefId, lease: 'lease_nope' })
     assert.equal(wrong.result.isError, true)
     assert.match(wrong.result.content[0].text, /lease mismatch/)
 
-    const acked = await h.call(init.session, 'vb_task_ack', { brief: briefs[0].briefId, lease: briefs[0].leaseId })
+    const acked = await h.call(init.session, 'vbridge_task_ack', { brief: briefs[0].briefId, lease: briefs[0].leaseId })
     assert.equal(acked.result.isError, false)
     const task = await h.watcher.ledger.get('conn_a', value.task.id)
     assert.equal(task.state, 'delivered')
@@ -180,14 +192,14 @@ test('a long-poll returns the brief as soon as the watch satisfies it', async ()
   const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.1 } }) })
   try {
     const init = await initialize(h.server)
-    const submitted = await h.call(init.session, 'vb_task_submit', {
+    const submitted = await h.call(init.session, 'vbridge_task_submit', {
       kind: 'wait_for_resource',
       predicate: { metric: 'load1', op: '<', value: 4 },
       required_consecutive: 1,
     })
     const taskId = submitted.result.structuredContent.task.id
 
-    const waiting = h.call(init.session, 'vb_task_wait', { wait_ms: 60000 }, 2)
+    const waiting = h.call(init.session, 'vbridge_task_wait', { wait_ms: 60000 }, 2)
     await until(() => h.watcher.waiters.size === 1, 'the long-poll to arm')
     h.clock.at += 60_000
     await h.tick()
@@ -208,13 +220,13 @@ test('a long-poll timeout means no brief yet and the watch keeps sampling', asyn
   const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.9 } }) })
   try {
     const init = await initialize(h.server)
-    const submitted = await h.call(init.session, 'vb_task_submit', {
+    const submitted = await h.call(init.session, 'vbridge_task_submit', {
       kind: 'wait_for_resource',
       predicate: { metric: 'load1', op: '<', value: 0.1 },
     })
     const taskId = submitted.result.structuredContent.task.id
 
-    const waiting = h.call(init.session, 'vb_task_wait', { wait_ms: 5000 }, 2)
+    const waiting = h.call(init.session, 'vbridge_task_wait', { wait_ms: 5000 }, 2)
     await until(() => h.watcher.waiters.size === 1, 'the long-poll to arm')
     h.clock.at += 5000
     await h.runTimers()
@@ -233,11 +245,11 @@ test('a long-poll timeout means no brief yet and the watch keeps sampling', asyn
 test('a long-poll ends without an answer when the client closes the connection', async () => {
   const h = await createHarness()
   try {
-    const rotated = await h.server.admin('mcp.token.rotate', {})
-    const init = await initialize(h.server)
+    const issued = await issueToken(h.server)
+    const opened = await openSession(h.server, issued.token)
     const request = createRequest(
-      { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'vb_task_wait', arguments: { wait_ms: 60000 } } },
-      { headers: { authorization: 'Bearer ' + rotated.token, 'mcp-session-id': init.session.id } },
+      { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'vbridge_task_wait', arguments: { wait_ms: 60000 } } },
+      { headers: { ...opened.auth, 'mcp-session-id': opened.sessionId } },
     )
     const response = responseRecorder()
     const pending = h.server.handle(request, response)
@@ -253,17 +265,56 @@ test('a long-poll ends without an answer when the client closes the connection',
   }
 })
 
+test('a watch task records the token name and session id of the session that submitted it', async () => {
+  const h = await createHarness({ checker: () => FINISHED, delivery: 'pull' })
+  try {
+    const issued = await issueToken(h.server, { name: 'reviewer' })
+    const opened = await openSession(h.server, issued.token)
+    const submitted = await postJson(
+      h.server,
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'vbridge_task_submit', arguments: { kind: 'wait_for_simulation', code: 'print(1)' } },
+      },
+      { headers: { ...opened.auth, 'mcp-session-id': opened.sessionId } },
+    )
+    const value = JSON.parse(submitted.body).result.structuredContent
+    assert.equal(value.task.origin.kind, 'mcp')
+    assert.equal(value.task.origin.agentId, 'reviewer_' + opened.sessionId)
+    assert.equal(value.task.origin.sessionId, opened.sessionId)
+
+    // A token without a name is filed under the harness its first session reported.
+    const anonymous = await issueToken(h.server)
+    const second = await openSession(h.server, anonymous.token, { clientInfo: { name: 'qoder', version: '1.0' } })
+    const again = await postJson(
+      h.server,
+      {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'vbridge_task_submit', arguments: { kind: 'wait_for_simulation', code: 'print(1)' } },
+      },
+      { headers: { ...second.auth, 'mcp-session-id': second.sessionId } },
+    )
+    assert.equal(JSON.parse(again.body).result.structuredContent.task.origin.agentId, 'qoder_' + second.sessionId)
+  } finally {
+    await h.dispose()
+  }
+})
+
 test('at most four long-polls are held for one token', async () => {
   const h = await createHarness()
   const held = []
   try {
     const init = await initialize(h.server)
     for (let index = 0; index < 4; index += 1) {
-      held.push(h.call(init.session, 'vb_task_wait', { wait_ms: 60000 }, index + 1))
+      held.push(h.call(init.session, 'vbridge_task_wait', { wait_ms: 60000 }, index + 1))
     }
     await until(() => h.watcher.waiters.size === 4, 'four long-polls to arm')
 
-    const refused = await h.call(init.session, 'vb_task_wait', { wait_ms: 60000 }, 9)
+    const refused = await h.call(init.session, 'vbridge_task_wait', { wait_ms: 60000 }, 9)
     assert.equal(refused.error.code, -32000)
     assert.match(refused.error.message, /too many concurrent/)
     assert.equal(h.watcher.waiters.size, 4)
@@ -279,13 +330,13 @@ test('a brief outlives its session and the next session claims it', async () => 
   const h = await createHarness({ checker: () => FINISHED, delivery: 'pull' })
   try {
     const first = await initialize(h.server)
-    const submitted = await h.call(first.session, 'vb_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
+    const submitted = await h.call(first.session, 'vbridge_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
     const taskId = submitted.result.structuredContent.task.id
     h.server.closeSession(first.session.id)
     assert.equal(h.server.listSessions().length, 0)
 
     const second = await initialize(h.server, { name: 'other-client', version: '2.0' })
-    const claimed = await h.call(second.session, 'vb_task_briefs', {})
+    const claimed = await h.call(second.session, 'vbridge_task_briefs', {})
     const briefs = claimed.result.structuredContent.briefs
     assert.equal(briefs.length, 1)
     assert.equal(briefs[0].taskId, taskId)
@@ -303,10 +354,10 @@ test('initialize announces the briefs that are already waiting', async () => {
   try {
     const quiet = await initialize(h.server)
     assert.ok(!quiet.response.result.instructions.includes('watch brief(s) are waiting'))
-    assert.match(quiet.response.result.instructions, /vb_task_wait/)
+    assert.match(quiet.response.result.instructions, /vbridge_task_wait/)
     assert.match(quiet.response.result.instructions, /never authorizes cancelling/)
 
-    await h.call(quiet.session, 'vb_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
+    await h.call(quiet.session, 'vbridge_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
     const loud = await initialize(h.server)
     assert.match(loud.response.result.instructions, /1 watch brief\(s\) are waiting/)
   } finally {
@@ -318,7 +369,7 @@ test('the task resources and the simulation-watch prompt are exposed', async () 
   const h = await createHarness({ checker: () => FINISHED })
   try {
     const init = await initialize(h.server)
-    const submitted = await h.call(init.session, 'vb_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
+    const submitted = await h.call(init.session, 'vbridge_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
     const taskId = submitted.result.structuredContent.task.id
 
     const listed = await h.request(init.session, 2, 'resources/list', {})
@@ -339,8 +390,8 @@ test('the task resources and the simulation-watch prompt are exposed', async () 
 
     const prompt = await h.request(init.session, 6, 'prompts/get', { name: 'simulation-watch', arguments: { connection: 'alpha' } })
     const text = prompt.result.messages[0].content.text
-    assert.match(text, /vb_task_submit/)
-    assert.match(text, /vb_task_wait/)
+    assert.match(text, /vbridge_task_submit/)
+    assert.match(text, /vbridge_task_wait/)
     assert.match(text, /never authorizes cancelling/)
   } finally {
     await h.dispose()
@@ -355,15 +406,15 @@ test('without a watcher the watch tools are not offered and every call says why'
     for (const name of TASK_TOOLS) assert.ok(!listed.some((tool) => tool.name === name), name)
 
     const args = {
-      vb_task_submit: { kind: 'wait_for_resource' },
-      vb_task_list: {},
-      vb_task_status: { task: 'task_1' },
-      vb_task_cancel: { task: 'task_1' },
-      vb_task_briefs: {},
-      vb_task_wait: { wait_ms: 0 },
-      vb_task_ack: { brief: 'brief_1', lease: 'lease_1' },
-      vb_task_sweep: {},
-      vb_task_notify: { action: 'show' },
+      vbridge_task_submit: { kind: 'wait_for_resource' },
+      vbridge_task_list: {},
+      vbridge_task_status: { task: 'task_1' },
+      vbridge_task_cancel: { task: 'task_1' },
+      vbridge_task_briefs: {},
+      vbridge_task_wait: { wait_ms: 0 },
+      vbridge_task_ack: { brief: 'brief_1', lease: 'lease_1' },
+      vbridge_task_sweep: {},
+      vbridge_task_notify: { action: 'show' },
     }
     for (const name of TASK_TOOLS) {
       const response = await server.dispatch(
@@ -386,7 +437,7 @@ test('a switched-off watcher is reported as disabled rather than unavailable', a
     await manager.store.update({ taskWatcher: false })
     const init = await initialize(server)
     const response = await server.dispatch(
-      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'vb_task_list', arguments: {} } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'vbridge_task_list', arguments: {} } },
       init.session,
       'test-key',
       {},
@@ -403,7 +454,7 @@ test('a task-augmented submit returns a handle that follows the watch', async ()
   try {
     const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
-      name: 'vb_task_submit',
+      name: 'vbridge_task_submit',
       arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 }, required_consecutive: 1 },
       task: { ttl: 60_000 },
     })
@@ -433,7 +484,7 @@ test('a task-augmented submit returns a handle that follows the watch', async ()
     assert.ok(value.structuredContent.brief.briefId)
     assert.ok(value.structuredContent.brief.leaseId)
 
-    const acked = await h.call(init.session, 'vb_task_ack', {
+    const acked = await h.call(init.session, 'vbridge_task_ack', {
       brief: value.structuredContent.brief.briefId,
       lease: value.structuredContent.brief.leaseId,
     })
@@ -450,7 +501,7 @@ test('tasks/result blocks until the watch satisfies the task', async () => {
   try {
     const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
-      name: 'vb_task_submit',
+      name: 'vbridge_task_submit',
       arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 4 }, required_consecutive: 1 },
       task: {},
     })
@@ -476,7 +527,7 @@ test('tasks/cancel stops the watch and refuses a handle that already finished', 
   try {
     const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
-      name: 'vb_task_submit',
+      name: 'vbridge_task_submit',
       arguments: { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<', value: 0.1 } },
       task: {},
     })
@@ -506,7 +557,7 @@ test('a rejected submit fails its handle and tasks/result returns the failure', 
   try {
     const init = await initialize(h.server, undefined, { capabilities: TASKS_CAPABILITY })
     const created = await h.request(init.session, 2, 'tools/call', {
-      name: 'vb_task_submit',
+      name: 'vbridge_task_submit',
       arguments: { kind: 'wait_for_simulation', path: 'checker.py' },
       task: {},
     })
@@ -533,11 +584,11 @@ test('a handle belongs to its token and only a capable tool may be augmented', a
 
     const listed = (await h.request(init.session, 2, 'tools/list', {})).result.tools
     // A handles session has no other way to read a brief, so the submit must be augmented.
-    assert.deepEqual(listed.find((tool) => tool.name === 'vb_task_submit').execution, { taskSupport: 'required' })
-    assert.equal(listed.find((tool) => tool.name === 'vb_task_wait'), undefined)
+    assert.deepEqual(listed.find((tool) => tool.name === 'vbridge_task_submit').execution, { taskSupport: 'required' })
+    assert.equal(listed.find((tool) => tool.name === 'vbridge_task_wait'), undefined)
 
     const refused = await h.request(init.session, 3, 'tools/call', {
-      name: 'vb_task_ack',
+      name: 'vbridge_task_ack',
       arguments: { brief: 'brief_1', lease: 'lease_1' },
       task: {},
     })
@@ -545,7 +596,7 @@ test('a handle belongs to its token and only a capable tool may be augmented', a
     assert.match(refused.error.message, /task-augmented/)
 
     const created = await h.request(init.session, 4, 'tools/call', {
-      name: 'vb_task_submit',
+      name: 'vbridge_task_submit',
       arguments: { kind: 'wait_for_simulation', code: 'print(1)' },
       task: {},
     })
@@ -574,10 +625,10 @@ test('without a watcher no task capability is advertised and tasks/* report it',
     const init = await initialize(server, undefined, { capabilities: TASKS_CAPABILITY })
     assert.equal(init.response.result.capabilities.tasks, undefined)
     const listed = (await server.dispatch({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, init.session, 'k', {})).response.result.tools
-    assert.equal(listed.find((tool) => tool.name === 'vb_task_submit'), undefined)
+    assert.equal(listed.find((tool) => tool.name === 'vbridge_task_submit'), undefined)
 
     const augmented = await server.dispatch(
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'vb_task_submit', arguments: { kind: 'wait_for_resource' }, task: {} } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'vbridge_task_submit', arguments: { kind: 'wait_for_resource' }, task: {} } },
       init.session,
       'k',
       {},

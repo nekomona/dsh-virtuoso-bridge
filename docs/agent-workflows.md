@@ -16,7 +16,7 @@ the tool call, the turn, the session and a Host restart. The plugin dispatches
 no simulation and submits nothing; it only samples and produces exactly one
 brief per criterion.
 
-Submit with the DSH tool (the MCP tools `vb_task_*` are the same ledger):
+Submit with the DSH tool (the MCP tools `vbridge_task_*` are the same ledger):
 
 ```text
 virtuoso_bridge_watch_submit kind=wait_for_simulation label="run-001" path="check_run.py" connect=true pollIntervalMs=60000
@@ -87,7 +87,7 @@ virtuoso_bridge_watch_status task=<task id>
   its last sample, its reason and its pending briefs.
 - `virtuoso_bridge_watch_notify action=run` hands the still-pending briefs to
   the out-of-band notifier an administrator configured. The notifier itself is
-  configured only through the admin-scoped MCP tool `vb_task_notify`.
+  configured only through the admin-scoped MCP tool `vbridge_task_notify`.
 
 ## Long Maestro run: submit once, observe durably
 

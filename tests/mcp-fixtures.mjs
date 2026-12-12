@@ -8,7 +8,7 @@ import { createTimerSink } from './watch-fixtures.mjs'
 
 export function createFakeManager(overrides = {}) {
   const storeData = {
-    mcp: { enabled: true, profile: 'extended', scope: 'admin', tokenSalt: '', tokenHash: '', tokenCreatedAt: 0, tokenLastUsedAt: 0 },
+    mcp: { enabled: true, profile: 'extended', scope: 'admin', tokens: [] },
     connections: [],
   }
   const merge = (target, patch) => {
@@ -143,6 +143,28 @@ export async function initialize(server, clientInfo = { name: 'test-client', ver
   return { response: outcome.response, session: outcome.session }
 }
 
+/** Issues an access token: the answer carries the secret once, its record id and the summary. */
+export async function issueToken(server, payload = {}) {
+  return server.admin('mcp.token.create', payload)
+}
+
+/**
+ * Opens a session over HTTP, so it belongs to the token that presents the
+ * secret; a session made with a direct dispatch belongs to no token at all.
+ */
+export async function openSession(server, token, options = {}) {
+  const params = {
+    protocolVersion: options.protocolVersion || '2025-11-25',
+    clientInfo: options.clientInfo || { name: 'test-client', version: '1.0' },
+  }
+  if (options.capabilities) params.capabilities = options.capabilities
+  const auth = { authorization: 'Bearer ' + token }
+  const response = await postJson(server, { jsonrpc: '2.0', id: 1, method: 'initialize', params }, { headers: auth })
+  const sessionId = response.headers['Mcp-Session-Id']
+  if (!sessionId) throw new Error('initialize opened no session: ' + response.body)
+  return { auth, sessionId, body: JSON.parse(response.body || '{}') }
+}
+
 /** What a client declares when it can run a tool as a task and poll its result. */
 export const TASKS_CAPABILITY = { tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } } }
 
@@ -224,7 +246,9 @@ export async function createWatchHarness({ connections = [ALPHA], probe, checker
 
 /** Yields to the event loop until a condition holds; never sleeps for a fixed time. */
 export async function until(predicate, label) {
-  for (let attempt = 0; attempt < 500; attempt += 1) {
+  // A ledger write competes with every other test file for the disk, so the
+  // budget counts event-loop turns rather than wall-clock time.
+  for (let attempt = 0; attempt < 5000; attempt += 1) {
     if (predicate()) return
     await new Promise((resolve) => setImmediate(resolve))
   }

@@ -390,19 +390,25 @@ result = {"windows": client.schematic.list_windows()}
   简报和投递记录在 Host 重启后仍然存在。租约绑定进程，重启后回到 `pending`。
   sweep 会裁剪采样环和投递记录，并删除超过 7 天保留期的终态任务；它从不删除
   待领取的简报。
-- 带外通知器只能通过 admin 作用域的 MCP 工具 `vb_task_notify` 配置，因为它会在
+- 带外通知器只能通过 admin 作用域的 MCP 工具 `vbridge_task_notify` 配置，因为它会在
   本机启动一个程序；DSH 工具只能查看它并为仍待领取的简报运行它。
 - 配置页的**任务监视器**卡片可实时开关整个功能。关闭后会关闭账本、停止所有采样
   定时器，并让每个监视工具都回答监视器已被关闭；再次开启会重新打开账本中仍存在
   的任务。
 
-同一账本也可通过 MCP 的 `vb_task_*` 工具访问。每个会话只会看到一种读取简报的方式，
+同一账本也可通过 MCP 的 `vbridge_task_*` 工具访问。每个会话只会看到一种读取简报的方式，
 在 `initialize` 时检测：支持协议 `2025-11-25` 且声明 `capabilities.tasks` 的客户端
 用 `task: {}` 提交并通过 `tasks/result` 读取（`GET` 流推送
-`notifications/tasks/status`），其他客户端则持有 `vb_task_wait` 或用
-`vb_task_briefs` 领取；其他方式的工具不会列出，会话列表会显示每个客户端检测到的
+`notifications/tasks/status`），其他客户端则持有 `vbridge_task_wait` 或用
+`vbridge_task_briefs` 领取；其他方式的工具不会列出，会话列表会显示每个客户端检测到的
 方式。MCP 卡片中的**同时提供与标准 MCP 列表一致的工具名**开关可去掉那十个只为
 对齐上游 MCP 工具列表而存在的动词（关闭后 `extended` 为 36 个工具而非 46 个）。
+所有工具都以 `vbridge_` 为前缀；作用于运行时的工具可带 `connection` 或 `runtime`，
+因此两个连接同时运行时不会混淆。`vbridge_status` 会告诉客户端哪些工具被挡住、
+以及如何解锁。
+设置页底部的**已签发令牌**列表为每个访问令牌单独设置名称、工具档位与授权范围，
+并列出由它建立的会话；未命名的令牌显示其首个会话上报的客户端名，否则显示密钥末
+四位。右侧栏用 `<令牌名>_<会话 id>` 标识 MCP 会话。
 完整参考见 [MCP 指南](mcp-server.md)；
 检查器与简报流程见[智能体工作流配方](agent-workflows.md#waiting-for-a-long-run-submit-a-watch)。
 

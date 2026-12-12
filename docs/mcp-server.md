@@ -10,12 +10,17 @@ no second runtime to configure.
 1. Open **Virtuoso Bridge** in the left sidebar.
 2. Scroll to **MCP server**.
 3. Press **Enable**.
-4. Choose a **tool profile** and an **authorization scope**.
-5. Press **Create / rotate token** and copy the token and client configuration
-   while they are shown. The token is stored hashed and cannot be shown again.
+4. Choose the **default tool profile** and the **default authorization scope**;
+   a newly issued token inherits both.
+5. Press **Issue token** and copy the token and client configuration while they
+   are shown. The token is stored hashed and cannot be shown again.
 
-The same card lists active sessions with **Close** and **Close all**;
-**Revoke token** invalidates the token and every session.
+The **Issued tokens** list at the bottom of the card holds one row per token:
+its name, its own profile and scope, when it was created and last used, and the
+sessions it opened. A token nobody named is shown under the client name its
+first session reported, or else under the last four characters of its key.
+**Revoke** invalidates that token and closes its sessions; a session's
+**Close** ends that session alone.
 
 Two switches in the configuration panel change what an agent sees:
 
@@ -38,7 +43,7 @@ client configuration again if the port changes.
 ```json
 {
   "mcpServers": {
-    "vb-dsh": {
+    "vbridge-dsh": {
       "type": "http",
       "url": "http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp",
       "headers": { "Authorization": "Bearer <token>" }
@@ -54,6 +59,11 @@ cannot use this endpoint.
 
 The **profile** controls which tools exist. The **scope** controls what the
 token may do. A tool is listed only when both allow it.
+
+Both belong to the access token that makes the call: the card's values are the
+defaults a new token inherits, and each token carries its own from then on. A
+session may call only what its own token allows, so one agent can be given
+`extended` + `admin` while another stays on `core` + `readOnly`.
 
 | Profile | Tools | Use |
 | --- | --- | --- |
@@ -76,34 +86,104 @@ names** switched off, `extended` lists 36 tools instead of 46 and every
 profile below `extended` is unchanged; a hidden verb answers `-32602` and says
 the switch is off.
 
+### What a session may call
+
+A client that cannot see a tool has no way to tell "gated" from "absent", and
+the `initialize` instructions do not reach every agent. So the answer is a tool
+response: **`vbridge_status` carries `access`**, both in `structuredContent` and
+as a trailing text block.
+
+```json
+{"profile": "core", "scope": "readOnly", "parityTools": true,
+ "delivery": "wait", "watcher": true, "callableTools": 16,
+ "gated": [{"kind": "scope", "needs": "standard",
+            "unlock": "set this token's scope to standard in the Virtuoso Bridge settings",
+            "tools": ["vbridge_start", "vbridge_stop", "…"]}],
+ "note": "A tool that is absent from tools/list cannot be called; each group above says what unlocks it."}
+```
+
+Every gate that can hide a tool reports the same way, and `tools/call` enforces
+all of them — including the profile, which a client could otherwise bypass by
+naming a tool it saw in an earlier session:
+
+| `kind` | Cause | `unlock` |
+| --- | --- | --- |
+| `profile` | the tool belongs to a higher profile | set this token's profile |
+| `scope` | the tool needs a higher scope | set this token's scope |
+| `parity` | a stock-list verb, and the switch is off | switch the parity verbs on |
+| `watcher` | a watch tool, and the task watcher is off or unavailable | switch the task watcher on |
+| `delivery` | the brief-retrieval tool of another delivery method | read briefs the way this session does |
+
+A refused call answers `-32602` with the reason, the `unlock` sentence and the
+same fields in `error.data`.
+
+### Errors name MCP tools
+
+The manager is shared with the DSH tools, so its failures mention
+`virtuoso_bridge_runtime action "start"` and `virtuoso_bridge_setup with action
+"install"`. Those names mean nothing to an MCP client, so a tool result is
+rewritten before it leaves the server: the DSH tool and action become the MCP
+tool that does the same work (`vbridge_start`, `vbridge_setup_install`, …). When
+the tool a message asks for is itself gated in this session, the result also
+says so — `Not callable in this session: vbridge_start (…)` in the content and
+`gated` in `structuredContent` — instead of sending the client into a refusal it
+cannot explain.
+
 ## Tools
 
-Inspection: `vb_status`, `vb_connections`, `vb_instances`,
-`vb_host_key`, `vb_ping`, `vb_test_connection`,
-`vb_setup_status`, `vb_setup_diagnose`, `vb_script_status`,
-`vb_script_list`, `vb_api_describe`.
+Inspection: `vbridge_status`, `vbridge_connections`, `vbridge_instances`,
+`vbridge_host_key`, `vbridge_ping`, `vbridge_test_connection`,
+`vbridge_setup_status`, `vbridge_setup_diagnose`, `vbridge_script_status`,
+`vbridge_script_list`, `vbridge_api_describe`.
 
-Lifecycle and execution: `vb_start`, `vb_stop`, `vb_restart`,
-`vb_select_instance`, `vb_deploy_daemon`, `vb_evaluate`,
-`vb_api_call`, `vb_script_run`, `vb_script_cancel`.
+Lifecycle and execution: `vbridge_start`, `vbridge_stop`, `vbridge_restart`,
+`vbridge_select_instance`, `vbridge_deploy_daemon`, `vbridge_evaluate`,
+`vbridge_api_call`, `vbridge_script_run`, `vbridge_script_cancel`.
 
-Configuration: `vb_trust_host`, `vb_save_connection`,
-`vb_delete_connection`, `vb_setup_install`, `vb_setup_configure`,
-`vb_clear_cache`.
+Configuration: `vbridge_trust_host`, `vbridge_save_connection`,
+`vbridge_delete_connection`, `vbridge_setup_install`, `vbridge_setup_configure`,
+`vbridge_clear_cache`.
 
-Watch tasks: `vb_task_submit`, `vb_task_list`, `vb_task_status`,
-`vb_task_cancel`, `vb_task_briefs`, `vb_task_wait`, `vb_task_ack`,
-`vb_task_sweep`, and the admin-only `vb_task_notify`.
+Watch tasks: `vbridge_task_submit`, `vbridge_task_list`, `vbridge_task_status`,
+`vbridge_task_cancel`, `vbridge_task_briefs`, `vbridge_task_wait`, `vbridge_task_ack`,
+`vbridge_task_sweep`, and the admin-only `vbridge_task_notify`.
 
-Extended domain verbs: `vb_list_libraries`, `vb_list_cells`,
-`vb_check_schematic`, `vb_screenshot`, `vb_simulate`,
-`vb_read_waveform`, `vb_search_docs`, `vb_lookup_skill`,
-`vb_describe_skill`, `vb_load_file`, `vb_ciw`. All but `vb_ciw` are the
+Extended domain verbs: `vbridge_list_libraries`, `vbridge_list_cells`,
+`vbridge_check_schematic`, `vbridge_screenshot`, `vbridge_simulate`,
+`vbridge_read_waveform`, `vbridge_search_docs`, `vbridge_lookup_skill`,
+`vbridge_describe_skill`, `vbridge_load_file`, `vbridge_ciw`. All but `vbridge_ciw` are the
 stock-list verbs the parity switch controls.
 
-`vb_api_call` reaches any public bridge Python method; `vb_script_run` runs
+`vbridge_api_call` reaches any public bridge Python method; `vbridge_script_run` runs
 batched Python with `connect()`, `emit()` and the PDK helpers
 (`list_pdk()`, `search_pdk()`, `describe_pdk()`).
+
+### Naming the runtime
+
+Every tool that acts on a runtime takes `connection` (id or name) and `runtime`
+(id). Without one, the call lands on the default connection's runtime, or on the
+only live runtime, and is refused when several are live — so pass the name as
+soon as two connections run at once. `vbridge_status` takes `connection` to
+narrow its answer to one connection and refuses an unknown name instead of
+answering for all of them.
+
+### What a verb leaves out
+
+A domain verb answers with what the next step needs, and says where the rest
+is:
+
+| Tool | Returns | The rest |
+| --- | --- | --- |
+| `vbridge_api_describe` | with no `target`: an index of targets with their method, property and child **names** | `target` for signatures and parameters; `target` plus `method` for one docstring |
+| `vbridge_list_libraries` | each library with its `path` and `technologyLibrary` | — |
+| `vbridge_list_cells` | cell and view names | `vbridge_api_call` for the full cell objects |
+| `vbridge_read_waveform` | per-signal statistics | `vbridge_api_call` or `vbridge_script_run` for the raw samples |
+| `vbridge_lookup_skill`, `vbridge_describe_skill` | documentation | `vbridge_evaluate` to run one |
+| `vbridge_search_docs` | the matching hits only | — |
+
+The full API index is about 300 kB, so the unfiltered answer is the compact
+index: it names every target and method without the signatures, parameters,
+docstrings or class bodies.
 
 ## Watch tasks
 
@@ -124,7 +204,7 @@ Two kinds exist:
 | `wait_for_resource` | one server metric from a read-only probe | `resource-met`, after the predicate holds for N consecutive samples |
 | `wait_for_simulation` | a Python checker you supply | `finished` or `failed`, as reported by the checker |
 
-`vb_task_submit` arguments: `kind` (required), `connection`, `sub_instance`,
+`vbridge_task_submit` arguments: `kind` (required), `connection`, `sub_instance`,
 `label`, `poll_interval_ms` (10 s to 1 h, default 60 s), and per kind
 `predicate` plus `required_consecutive` (1 to 10, default 2), or `code` xor an
 absolute `path`, `criteria`, `timeout_sec` and `connect`. Over MCP a checker
@@ -153,14 +233,14 @@ being watched.
 
 ### Waiting for a brief
 
-- `vb_task_wait` long-polls one connection (default 60 s, maximum 300 s) and
+- `vbridge_task_wait` long-polls one connection (default 60 s, maximum 300 s) and
   returns as soon as a brief exists, already claimed with its lease. A timeout
   means **no brief yet**, not that the watch failed: the task keeps sampling, so
   call it again.
-- `vb_task_briefs` claims the briefs that are already waiting; `task` narrows
+- `vbridge_task_briefs` claims the briefs that are already waiting; `task` narrows
   it to one task. Claiming leases a brief (default 5 minutes, maximum 1 hour) so
   a second claimer cannot take it.
-- `vb_task_ack` acks a claimed brief with the `brief` and `lease` ids the claim
+- `vbridge_task_ack` acks a claimed brief with the `brief` and `lease` ids the claim
   returned. Acking is idempotent and is the only transition to `delivered`.
 - An expired lease returns the brief to `pending` and counts one attempt; at
   three attempts the brief becomes `undelivered` and stays visible.
@@ -180,7 +260,7 @@ never returns to `watching` after `satisfied`: one criterion, one brief.
 
 Brief states: `pending`, `leased`, `acked`, `undelivered`.
 
-`vb_task_sweep` (admin) runs the stale check now and trims the ledger:
+`vbridge_task_sweep` (admin) runs the stale check now and trims the ledger:
 
 | Stale reason | Condition |
 | --- | --- |
@@ -198,12 +278,12 @@ terminal tasks past the 7-day retention; it never removes a pending brief.
 
 | Call | Limit |
 | --- | --- |
-| `vb_task_submit` | 6 per minute |
-| `vb_task_cancel` | 12 per minute |
-| `vb_task_wait` | 30 per minute, at most 4 concurrent waiters per token |
-| `vb_task_briefs`, `vb_task_ack` | 60 per minute |
-| `vb_task_sweep` | 2 per minute |
-| `vb_task_notify` | 6 per minute |
+| `vbridge_task_submit` | 6 per minute |
+| `vbridge_task_cancel` | 12 per minute |
+| `vbridge_task_wait` | 30 per minute, at most 4 concurrent waiters per token |
+| `vbridge_task_briefs`, `vbridge_task_ack` | 60 per minute |
+| `vbridge_task_sweep` | 2 per minute |
+| `vbridge_task_notify` | 6 per minute |
 
 ## One delivery method per session
 
@@ -213,11 +293,11 @@ the session keeps it for its lifetime; a second `initialize` renegotiates.
 
 | Mode | Detected when | The session reads a brief with | Not offered |
 | --- | --- | --- | --- |
-| `handles` | the negotiated version is `2025-11-25` **and** the client declares `capabilities.tasks` | `tasks/result` on a task-augmented `vb_task_submit` | `vb_task_wait`, `vb_task_briefs` |
-| `wait` | anything else | `vb_task_wait` | `vb_task_briefs` |
-| `pull` | only when `mcp.delivery` is set to `pull` | `vb_task_briefs` | `vb_task_wait` |
+| `handles` | the negotiated version is `2025-11-25` **and** the client declares `capabilities.tasks` | `tasks/result` on a task-augmented `vbridge_task_submit` | `vbridge_task_wait`, `vbridge_task_briefs` |
+| `wait` | anything else | `vbridge_task_wait` | `vbridge_task_briefs` |
+| `pull` | only when `mcp.delivery` is set to `pull` | `vbridge_task_briefs` | `vbridge_task_wait` |
 
-`vb_task_submit`, `vb_task_ack` and the other watch tools stay in every mode:
+`vbridge_task_submit`, `vbridge_task_ack` and the other watch tools stay in every mode:
 a handle claims a brief but never acks it, so the ack remains a tool.
 
 - `tools/list` offers only the chosen method, and calling another one answers
@@ -236,19 +316,19 @@ a handle claims a brief but never acks it, so the ack remains a tool.
 
 ## Task handles
 
-`vb_task_submit` is the one call whose result arrives later, so it is the one
+`vbridge_task_submit` is the one call whose result arrives later, so it is the one
 tool that supports the **tasks extension** of protocol `2025-11-25`. A session
 that `initialize` detected as `handles` is advertised
 `tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } }` while a
-task watcher exists, and `tools/list` marks `vb_task_submit` with
+task watcher exists, and `tools/list` marks `vbridge_task_submit` with
 `execution.taskSupport: "required"`.
 
-Send `params.task` with a `tools/call` for `vb_task_submit` (optionally with a
+Send `params.task` with a `tools/call` for `vbridge_task_submit` (optionally with a
 `ttl`):
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
- "params": {"name": "vb_task_submit", "arguments": {"kind": "wait_for_resource"},
+ "params": {"name": "vbridge_task_submit", "arguments": {"kind": "wait_for_resource"},
             "task": {"ttl": 3600000}}}
 ```
 
@@ -274,8 +354,8 @@ The call answers at once with a handle instead of the result:
   `retryAfterMs` instead of blocking forever; poll `tasks/get` or call again.
 - Every task response carries `_meta["io.modelcontextprotocol/related-task"]`.
 - A handle belongs to the token that created it. An unknown id and another
-  token's id answer identically, so a task id cannot be probed. Rotating or
-  revoking the token, or disabling MCP, drops every handle; the ledger task and
+  token's id answer identically, so a task id cannot be probed. Revoking the
+  token, or disabling MCP, drops every handle of that token; the ledger task and
   its brief are unaffected and become claimable again.
 - The handle TTL defaults to 24 hours and is capped at 7 days.
 
@@ -298,17 +378,17 @@ checks apply exactly as they do to `POST`; at most 4 streams are held per token.
 | --- | --- |
 | 406 | `Accept: text/event-stream` is missing |
 | 400 | the `Mcp-Session-Id` header is missing |
-| 404 | the session is unknown or expired |
+| 404 | the session is unknown, expired, or belongs to another token |
 | 503 | the task watcher is unavailable, or this session does not use task handles |
 | 429 | more than four streams for this token |
 
-The stream is an accelerator. The ledger plus `vb_task_briefs` /
-`vb_task_wait` remains the baseline and needs no stream at all.
+The stream is an accelerator. The ledger plus `vbridge_task_briefs` /
+`vbridge_task_wait` remains the baseline and needs no stream at all.
 
 ## Out-of-band notifier
 
 When no session can be woken, a brief can also reach a program an administrator
-configured. `vb_task_notify` is **admin-only**; the DSH tool
+configured. `vbridge_task_notify` is **admin-only**; the DSH tool
 `virtuoso_bridge_watch_notify` can show and run it but never configure it,
 because configuring it starts a program on this machine.
 
@@ -357,11 +437,17 @@ Prompts: `schematic-bringup`, `spectre-run`, `maestro-long-run`,
 
 ## Sessions
 
-Every initialized client gets a session id (`Mcp-Session-Id`). The settings
-card lists sessions with the client name/version, call count, last activity and
-the delivery mode `initialize` detected. Close one session or all sessions
-there. Rotating or revoking the token closes every session. Idle sessions expire
-after 30 minutes.
+Every initialized client gets a session id (`Mcp-Session-Id`), and the session
+belongs to the token that opened it: a request that presents another token gets
+the same `404 unknown session` as one that presents an id that never existed.
+The settings card lists every session under its own token, with the client
+name/version, call count, last activity and the delivery mode `initialize`
+detected. **Close** ends one session; **Revoke** closes the sessions of that
+token with it. Idle sessions expire after 30 minutes.
+
+The right sidebar identifies an MCP session as `<access token name>_<session
+id>`, so an action it started can be traced back to the token that was allowed
+to start it.
 
 A session is not an owner. A task belongs to the ledger row plus the token
 scope, so a brief whose originating session expired stays `pending` and is
@@ -371,12 +457,14 @@ waiting, so a reconnect self-heals.
 ## Security
 
 - Loopback only: a non-loopback peer is rejected even with a valid token.
-- Bearer token, stored hashed; rotate from the card. The token is shown once.
+- Bearer tokens, stored hashed; issue, name, re-scope and revoke them from the
+  card. A token is shown once, and each one grants only its own profile and
+  scope.
 - Browser cross-site requests are not accepted; this endpoint is for local
   processes, not web pages.
 - `admin` operations are the substitute for DSH permission cards; grant it only
   to agents you would give Full access to this DSH profile.
-- Secrets passed to `vb_save_connection` are write-only and never returned.
+- Secrets passed to `vbridge_save_connection` are write-only and never returned.
 - An MCP token cannot wake a DSH session it does not own: only a watch a DSH
   session submitted is delivered as a DSH follow-up.
 - A brief is history-free, carries no credentials and authorizes no remote
@@ -387,17 +475,19 @@ waiting, so a reconnect self-heals.
 | Symptom | Cause |
 | --- | --- |
 | HTTP 404 | MCP is disabled, or the URL path is wrong |
-| HTTP 401 | No token configured, or the bearer token is stale |
+| HTTP 401 | No token issued, or the bearer token was revoked |
 | HTTP 403 | The request did not come from loopback |
 | HTTP 415 | Missing `Content-Type: application/json` |
 | Connection refused | DSH is not running, or the port changed |
-| Tool missing from `tools/list` | The profile or scope excludes it, the parity switch is off, or it belongs to another delivery method |
+| Tool missing from `tools/list` | The profile or scope excludes it, the parity switch is off, or it belongs to another delivery method; `vbridge_status` lists every gated tool with what unlocks it |
+| `requires the … scope` / `belongs to the … profile` | The call named a gated tool; the message and `error.data.unlock` say what to change |
+| An error names `vbridge_start` but the call is refused | The session may not call it; the same answer carries `Not callable in this session` |
 | `needs the task watcher, which is switched off` | The **Task watcher** switch is off |
 | `no method: tasks/get` | This session does not use task handles; read briefs the way `initialize` detected |
 | `the task watcher is unavailable` | The ledger could not be opened; read the plugin log |
 | Submit answers `FAILED` with a checker tail | The checker broke the contract; nothing was stored |
-| `unknown task` on `tasks/*` | The handle belongs to another token, or a rotation dropped it |
-| `too many concurrent vb_task_wait calls` | Four long-polls are already held for this token |
+| `unknown task` on `tasks/*` | The handle belongs to another token, or revoking that token dropped it |
+| `too many concurrent vbridge_task_wait calls` | Four long-polls are already held for this token |
 | No `tasks` capability | The watcher is unavailable, so there is nothing to track |
 
 The MCP server needs the DSH web server. If the plugin reports that the web

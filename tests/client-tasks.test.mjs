@@ -211,7 +211,7 @@ function applyPlugin(plugin, { registrations, locale }) {
   return disposers
 }
 
-function createState(tasks) {
+function createState(tasks, overrides = {}) {
   return {
     connections: [CONNECTION_A, CONNECTION_B],
     runtimes: [],
@@ -220,6 +220,7 @@ function createState(tasks) {
     caches: [],
     setup: { installed: true },
     tasks,
+    ...overrides,
   }
 }
 
@@ -228,7 +229,7 @@ async function settle() {
 }
 
 /** Applies the plugin against a stubbed dashboard transport and renders the panel. */
-async function createHarness(tasks) {
+async function createHarness(tasks, stateOverrides = {}) {
   const document = createDocumentStub()
   const { react, cleanups, render } = createRenderer()
   let definition
@@ -248,7 +249,7 @@ async function createHarness(tasks) {
     EventSource: globalThis.EventSource,
     bridge: globalThis.__DSH_VIRTUOSO_BRIDGE__,
   }
-  const state = createState(tasks)
+  const state = createState(tasks, stateOverrides)
   const calls = []
   globalThis.__DSH_VIRTUOSO_BRIDGE__ = { origin: 'http://127.0.0.1:7801', basePath: '/vb' }
   globalThis.EventSource = class {
@@ -390,6 +391,29 @@ test('the queue shows an empty state instead of an empty card', async () => {
     assert.ok(rendered.words.includes('Task queue'), rendered.text)
     assert.ok(rendered.words.includes('No watch tasks yet.'), rendered.text)
     assert.equal(taskButtons(rendered).length, 0)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('an MCP session is identified by its token name and session id', async () => {
+  const mcpSessionId = 'sess_0123456789abcdef01234567'
+  const label = 'reviewer_' + mcpSessionId
+  const h = await createHarness([], {
+    agents: [
+      { sessionId: label, calls: 3, lastUsedAt: NOW, active: true },
+      { sessionId: 'dsh_session_0123456789', calls: 1, lastUsedAt: NOW, active: true },
+    ],
+    runtimes: [{ id: 'rt_1', connectionId: 'conn_a', name: 'alpha', state: 'running', agents: [{ sessionId: label, lastUsedAt: NOW }] }],
+    mcp: { sessions: [{ id: mcpSessionId, label }] },
+  })
+  try {
+    const rendered = await h.draw()
+    // The agent row and the attached-agents line both name it in full.
+    assert.ok(rendered.words.filter((word) => word === label).length >= 2, rendered.text)
+    assert.equal(rendered.text.includes('review…'), false, 'an MCP label is never shortened')
+    // A session that belongs to no token keeps the short form.
+    assert.ok(rendered.words.includes('dsh_se…6789'), rendered.text)
   } finally {
     await h.dispose()
   }

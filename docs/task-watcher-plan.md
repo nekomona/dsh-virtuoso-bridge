@@ -266,8 +266,8 @@ durable brief plus optional channels, never as a push that assumes a live connec
 
 | Level | Mechanism | Client requirement | Checkpoint |
 | --- | --- | --- | --- |
-| L0 | durable inbox plus pull (`vb_task_briefs`) | any client | CP8 |
-| L1 | long-poll on the existing POST transport (`vb_task_wait`) | tolerates a held tool call | CP8 |
+| L0 | durable inbox plus pull (`vbridge_task_briefs`) | any client | CP8 |
+| L1 | long-poll on the existing POST transport (`vbridge_task_wait`) | tolerates a held tool call | CP8 |
 | L2 | MCP tasks: handle at submit, poll status, fetch result | tasks extension support | CP9 |
 | L3 | server-initiated notifications on a GET stream | opens and keeps a stream | CP9 |
 | L4 | out-of-band argv/file notifier | a queue or resume CLI, or a watched file | CP10 |
@@ -307,14 +307,14 @@ store, dialog manager or scheduler — is rewritten, together with its echoes in
 
 | Tool | minScope | profile | Rate limit |
 | --- | --- | --- | --- |
-| `vb_task_submit` | `standard` | `core` | 6 per minute |
-| `vb_task_list` | `readOnly` | `core` | default |
-| `vb_task_status` | `readOnly` | `core` | default |
-| `vb_task_cancel` | `standard` | `core` | 12 per minute |
-| `vb_task_briefs` | `readOnly` | `core` | 60 per minute |
-| `vb_task_wait` | `readOnly` | `core` | 30 per minute, at most 4 concurrent waiters per token |
-| `vb_task_ack` | `readOnly` | `core` | 60 per minute |
-| `vb_task_sweep` | `admin` | `core` | 2 per minute |
+| `vbridge_task_submit` | `standard` | `core` | 6 per minute |
+| `vbridge_task_list` | `readOnly` | `core` | default |
+| `vbridge_task_status` | `readOnly` | `core` | default |
+| `vbridge_task_cancel` | `standard` | `core` | 12 per minute |
+| `vbridge_task_briefs` | `readOnly` | `core` | 60 per minute |
+| `vbridge_task_wait` | `readOnly` | `core` | 30 per minute, at most 4 concurrent waiters per token |
+| `vbridge_task_ack` | `readOnly` | `core` | 60 per minute |
+| `vbridge_task_sweep` | `admin` | `core` | 2 per minute |
 
 Claim and ack are ledger bookkeeping with no external effect, so they stay `readOnly`; only
 submit, cancel and the notifier touch anything outside the ledger.
