@@ -44,6 +44,7 @@
     "LICENSE",
     "lib/*.js",
     "lib/mcp/*.js",
+    "lib/watch/*.js",
     "runtime/*.py",
     "virtuoso-bridge-lite.pin.json",
     "virtuoso-bridge-lite/pyproject.toml",
