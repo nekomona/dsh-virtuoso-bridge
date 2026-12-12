@@ -112,6 +112,7 @@ async function createHarness({ connections = [ALPHA], defaultConnection = '', pr
           },
         }
       }
+      if (name === 'sandboxPolicy') return { resolve: () => ({ mode: 'danger-full-access' }) }
       if (name === 'workingDirectory') return { ensure: async () => workspace }
       return undefined
     },

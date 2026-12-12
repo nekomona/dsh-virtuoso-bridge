@@ -163,7 +163,8 @@ function toolHarness(manager) {
     on() {
       return () => {}
     },
-    get() {
+    get(name) {
+      if (name === 'sandboxPolicy') return { resolve: () => ({ mode: 'danger-full-access' }) }
       return undefined
     },
   }
@@ -209,7 +210,7 @@ test('only settled script jobs show the CIW block', async () => {
   })('virtuoso_bridge_script')
   assert.ok(tool, 'the script tool is registered')
 
-  const running = await tool.execute({ action: 'run', description: 'probe', code: 'result = 1' }, {})
+  const running = await tool.execute({ action: 'run', description: 'probe', code: 'result = 1' }, { agent: { session: {} } })
   assert.match(running, /^Running/)
   assert.ok(!running.includes('--- CIW:'), 'a running job has no settled CIW result')
 

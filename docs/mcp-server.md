@@ -88,8 +88,7 @@ session may call only what its own token allows, so one agent can be given
 | `standard` | Start/stop the runtime, run SKILL/Python, call the API, submit and cancel watch tasks |
 | `admin` | Everything above plus connections, host trust, install, cache changes, the stale sweep and the out-of-band notifier |
 
-The default is `readOnly`. `standard` grants code execution in the bridge
-venv and SKILL in the CIW.
+**Python execution requires at least `standard` scope** and a profile exposing the tool. The default `readOnly` scope cannot run Python. Both `standard` and `admin` can invoke `vbridge_script_run` and submit simulation checkers. These run with the plugin host's OS permissions, not a DSH agent's file sandbox or per-call approval. A virtual environment isolates dependencies, not filesystem access. Checkers can repeat after the MCP client disconnects. Connected scripts can also exercise remote bridge privileges, including SKILL in the CIW. Issue these tokens only to trusted code execution clients; use `readOnly` for inspection.
 
 Ten of the eleven extended verbs exist only so this server answers the tool
 names the upstream MCP server exposes. With **Also offer the stock MCP tool

@@ -113,6 +113,33 @@ test('an oversized file is rejected before its body is read', async () => {
   assert.equal(read, false)
 })
 
+test('protected and unresolved sessions cannot dispatch local Python', async () => {
+  const defs = new Map()
+  let calls = 0
+  const dispatch = () => { calls++ }
+  const session = {}
+  let mode
+  const ctx = {
+    tools: { register(def) { defs.set(def.name, def); return () => {} } },
+    on: () => () => {},
+    get(name) {
+      if (name === 'sandboxPolicy') return { resolve: () => ({ mode }) }
+      if (name === 'workingDirectory') return { ensure: dispatch }
+    },
+  }
+  registerTools({ ctx, manager: { runScript: dispatch, watcher: { submit: dispatch } }, log: () => {} })
+  const exec = { agent: { session } }
+  for (mode of ['read-only', 'workspace-write', undefined]) {
+    for (const source of [{ code: 'result = 1' }, { path: 'batch.py' }]) {
+      const run = await defs.get('virtuoso_bridge_script').execute({ action: 'run', description: 'probe', ...source }, exec)
+      assert.match(run, /require Full access/)
+      const watch = await defs.get('virtuoso_bridge_watch_submit').execute({ kind: 'wait_for_simulation', ...source }, exec)
+      assert.match(JSON.stringify(watch), /require Full access/)
+    }
+  }
+  assert.equal(calls, 0)
+})
+
 test('the script tool passes the agent working directory to the run', async () => {
   const workspace = scratch()
   const registrations = []
@@ -127,6 +154,7 @@ test('the script tool passes the agent working directory to the run', async () =
       return () => {}
     },
     get(name) {
+      if (name === 'sandboxPolicy') return { resolve: () => ({ mode: 'danger-full-access' }) }
       if (name === 'workingDirectory') return { ensure: async () => workspace }
       return undefined
     },
@@ -145,14 +173,14 @@ test('the script tool passes the agent working directory to the run', async () =
   assert.ok(tool, 'the script tool is registered')
   const output = await tool.execute(
     { action: 'run', description: 'Run a workspace file', path: 'batch.py' },
-    { agent: { id: 'agent-1' } },
+    { agent: { id: 'agent-1', session: {} } },
   )
   assert.equal(captured.filePath, 'batch.py')
   assert.equal(captured.cwd, workspace)
   assert.match(String(output), /^Success/)
 })
 
-test('without a live agent the script tool falls back to the process directory', async () => {
+test('without a live agent the script tool denies execution', async () => {
   const registrations = []
   const ctx = {
     tools: {
@@ -180,5 +208,5 @@ test('without a live agent the script tool falls back to the process directory',
   registerTools({ ctx, manager, log: () => {} })
   const tool = registrations.find((definition) => definition.name === 'virtuoso_bridge_script')
   await tool.execute({ action: 'run', description: 'Run a file', path: 'batch.py' }, {})
-  assert.equal(captured.cwd, process.cwd())
+  assert.equal(captured, undefined)
 })
