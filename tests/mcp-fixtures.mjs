@@ -75,10 +75,23 @@ export function createFakeServer(manager = createFakeManager()) {
 }
 
 export function responseRecorder() {
+  const listeners = new Map()
   return {
     status: 0,
     headers: {},
     body: '',
+    destroyed: false,
+    on(event, fn) {
+      const list = listeners.get(event) ?? []
+      list.push(fn)
+      listeners.set(event, list)
+      return this
+    },
+    /** A real response marks itself unusable once its connection closes. */
+    emit(event, ...args) {
+      if (event === 'close') this.destroyed = true
+      for (const fn of [...(listeners.get(event) ?? [])]) fn(...args)
+    },
     writeHead(value, headers) {
       this.status = value
       this.headers = headers || {}
@@ -89,14 +102,18 @@ export function responseRecorder() {
   }
 }
 
-export async function postJson(server, body, options = {}) {
+export function createRequest(body, options = {}) {
   const text = JSON.stringify(body)
-  const request = Object.assign(Readable.from([Buffer.from(text)]), {
+  return Object.assign(Readable.from([Buffer.from(text)]), {
     method: options.method || 'POST',
     url: options.url || '/__dsh/virtuoso-bridge/mcp',
     headers: Object.assign({ 'content-type': 'application/json' }, options.headers || {}),
     socket: { remoteAddress: options.remote || '127.0.0.1' },
   })
+}
+
+export async function postJson(server, body, options = {}) {
+  const request = createRequest(body, options)
   const response = responseRecorder()
   await server.handle(request, response)
   return response
