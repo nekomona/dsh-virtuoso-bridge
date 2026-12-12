@@ -260,6 +260,9 @@ class JobRunner:
         self.import_ms = 0.0
         self.connect_ms = 0.0
         self._watchdog: threading.Thread | None = None
+        # Set when the job settles: the watchdog belongs to the job that armed
+        # it and must never fire into a later job on the same worker.
+        self._watchdog_stop = threading.Event()
         self._streams: list[Any] = []
         # Guards the terminal artifacts: the job thread, the worker's cancel path
         # and the timeout path may all race to be the one that commits them.
@@ -517,24 +520,38 @@ class JobRunner:
             return
 
         def fire() -> None:
-            time.sleep(seconds)
-            if self.cancel_event.is_set():
+            # ``wait`` returns True once the job settled and disarmed us.
+            if self._watchdog_stop.wait(seconds):
                 return
-            self.cancel_reason = "timeout"
-            self.cancel_event.set()
-            if self.on_timeout is not None:
-                # Long-lived worker: unwind the job in place and keep serving.
-                try:
-                    self.on_timeout("timeout")
-                except Exception:
-                    interrupt_thread(thread, JobTimeout)
-                return
-            self.status("timeout", timeoutSec=seconds)
-            self.emit({"error": "timeout", "timeoutSec": seconds})
-            os._exit(124)
+            # The terminal artifacts are committed under ``write_lock``, so a
+            # watchdog that wakes in the same instant as the commit either sees
+            # ``final_state`` set and gives up, or runs before the commit and
+            # legitimately times the job out.
+            with self.write_lock:
+                if self.final_state is not None or self._watchdog_stop.is_set():
+                    return
+                if self.cancel_event.is_set():
+                    return
+                self.cancel_reason = "timeout"
+                self.cancel_event.set()
+                if self.on_timeout is not None:
+                    # Long-lived worker: unwind the job in place and keep serving.
+                    try:
+                        self.on_timeout("timeout")
+                    except Exception:
+                        interrupt_thread(thread, JobTimeout)
+                    return
+                self.status("timeout", timeoutSec=seconds)
+                self.emit({"error": "timeout", "timeoutSec": seconds})
+                os._exit(124)
 
         self._watchdog = threading.Thread(target=fire, name="vb-script-watchdog", daemon=True)
         self._watchdog.start()
+
+    def _stop_watchdog(self) -> None:
+        """Disarm the watchdog: the job that armed it has settled."""
+        self._watchdog_stop.set()
+        self._watchdog = None
 
     def request_cancel(self, reason: str = "cancelled") -> bool:
         """Ask the running job to unwind; safe to call from another thread.
@@ -643,16 +660,22 @@ class JobRunner:
         timeout = float(self.timeout_sec if self.timeout_sec is not None else (self.context.get("timeoutSec") or 0))
         self._start_watchdog(timeout, self._job_thread)
 
-        import_started = time.monotonic()
-        import virtuoso_bridge as vb
+        try:
+            import_started = time.monotonic()
+            import virtuoso_bridge as vb
 
-        self.import_ms = (time.monotonic() - import_started) * 1000.0
-        namespace = self._namespace(vb)
-        client = self.preload_client()
-        if client is not None:
-            namespace["client"] = client
-        # Start the CIW cursor here so the job reports its own output.
-        self.prepare_ciw()
+            self.import_ms = (time.monotonic() - import_started) * 1000.0
+            namespace = self._namespace(vb)
+            client = self.preload_client()
+            if client is not None:
+                namespace["client"] = client
+            # Start the CIW cursor here so the job reports its own output.
+            self.prepare_ciw()
+        except BaseException:
+            # Setup failed before the body try below: disarm here, or the
+            # watchdog would outlive this job and fire into the next one.
+            self._stop_watchdog()
+            raise
 
         started = time.monotonic()
         started_epoch = time.time()
@@ -710,6 +733,9 @@ class JobRunner:
                 error=f"{type(exc).__name__}: {exc}",
             )
         finally:
+            # Every exit path (success, error, cancel, timeout) disarms the
+            # watchdog: it must never outlive the job that armed it.
+            self._stop_watchdog()
             try:
                 os.chdir(previous_cwd)
             except OSError:  # pragma: no cover - cwd removed under us

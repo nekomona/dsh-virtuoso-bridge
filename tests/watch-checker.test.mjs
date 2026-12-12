@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -251,5 +252,133 @@ test('an ephemeral sample leaves no job record, action or history entry', async 
     }
   } finally {
     await fsp.rm(dir, { recursive: true, force: true })
+  }
+})
+
+/**
+ * A checker is a JSON builder: the agent writes a script whose LAST stdout line
+ * is the status object. These builders run under a real Python 3 interpreter,
+ * so a malfunctioning one is rejected for what it actually printed, and nothing
+ * is stored for the agent to clean up later.
+ */
+function findPython() {
+  for (const candidate of [process.env.VB_TEST_PYTHON, 'python3', 'python'].filter(Boolean)) {
+    try {
+      const probe = spawnSync(candidate, ['-c', 'import sys; print(sys.version_info[0])'], {
+        encoding: 'utf8',
+        timeout: 15_000,
+      })
+      if (probe.status === 0 && probe.stdout.trim() === '3') return candidate
+    } catch {
+      // try the next candidate
+    }
+  }
+  return undefined
+}
+
+const PYTHON = findPython()
+const NO_PYTHON = PYTHON ? false : 'no python3 interpreter on PATH (set VB_TEST_PYTHON to one)'
+
+/** Runs one builder the way a sample job does: the script's stdout is the job output. */
+function runBuilder(code) {
+  const proc = spawnSync(PYTHON, ['-c', code], { encoding: 'utf8', timeout: 15_000 })
+  if (proc.status === 0) return { state: 'succeeded', output: proc.stdout ?? '', errorOutput: proc.stderr ?? '' }
+  const stderr = String(proc.stderr ?? '').trim()
+  return {
+    state: 'failed',
+    output: proc.stdout ?? '',
+    errorOutput: stderr,
+    error: stderr.split('\n').at(-1) || `the builder exited with ${proc.status}`,
+  }
+}
+
+/** The mistakes an agent makes when it builds the status by hand. */
+const BROKEN_BUILDERS = {
+  // The status is printed, and then a friendly log line follows it.
+  trailingLog: 'import json\nprint(json.dumps({"state": "running", "summary": "3 of 8 corners"}))\nprint("checker done")',
+  // The dict itself is printed: a Python repr, not JSON.
+  pythonRepr: 'print({"state": "running", "summary": "3 of 8 corners"})',
+  // A state the contract does not know.
+  wrongState: 'import json\nprint(json.dumps({"state": "done", "summary": "all corners converged"}))',
+  // No summary at all.
+  noSummary: 'import json\nprint(json.dumps({"state": "finished"}))',
+  // A summary that is a number, not text.
+  numericSummary: 'import json\nprint(json.dumps({"state": "finished", "summary": 8}))',
+  // The status goes to stderr, so stdout carries nothing.
+  toStderr: 'import json, sys\nprint(json.dumps({"state": "running", "summary": "3 of 8 corners"}), file=sys.stderr)',
+  // Hand-built JSON that is never closed.
+  truncated: 'print(\'{"state": "finished", "summary": "all corners converged"\')',
+  // The builder crashes before it prints anything.
+  crash: 'raise SystemExit("the status file is missing")',
+}
+
+/** What an agent should write after one of those rejections. */
+const CORRECT_BUILDER = `import json
+
+corners, done = 8, 3
+status = {
+    "state": "running" if done < corners else "finished",
+    "summary": f"{done} of {corners} corners",
+    "progress": done / corners,
+    "details": "worst slack 12 ps",
+}
+print(json.dumps(status))  # the last stdout line, and nothing after it`
+
+test('a malfunctioning JSON builder is rejected and stores nothing', { skip: NO_PYTHON }, async () => {
+  const expectations = [
+    ['trailingLog', /not JSON/, 'checker done'],
+    ['pythonRepr', /not JSON/, "state': 'running'"],
+    ['wrongState', /state must be one of/, 'done'],
+    ['noSummary', /summary/, 'finished'],
+    ['numericSummary', /summary/, '8'],
+    ['toStderr', /printed no output/, ''],
+    ['truncated', /not JSON/, 'all corners converged'],
+    ['crash', /the checker failed/, 'the status file is missing'],
+  ]
+  const h = await createLedgerHarness()
+  try {
+    for (const [name, error, tail] of expectations) {
+      const result = await submitSimulationTask({
+        ledger: h.ledger,
+        connectionId: h.connectionId,
+        request: { code: BROKEN_BUILDERS[name], label: name },
+        run: async ({ code }) => runBuilder(code),
+      })
+      assert.equal(result.ok, false, name)
+      assert.match(result.error, error, name)
+      if (tail) assert.ok(result.tail.includes(tail), `${name}: the tail must show what was printed (${result.tail})`)
+    }
+    // A rejected builder leaves nothing behind for a later agent to trip over.
+    assert.deepEqual(await h.ledger.list(h.connectionId), [])
+    assert.deepEqual(await h.ledger.briefs(h.connectionId), [])
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('the corrected JSON builder is accepted and stored as a watching task', { skip: NO_PYTHON }, async () => {
+  const h = await createLedgerHarness()
+  try {
+    const result = await submitSimulationTask({
+      ledger: h.ledger,
+      connectionId: h.connectionId,
+      request: { code: CORRECT_BUILDER, label: 'corner sweep' },
+      run: async ({ code }) => runBuilder(code),
+      pollIntervalMs: 30_000,
+    })
+    assert.equal(result.ok, true)
+    assert.deepEqual(result.status, {
+      state: 'running',
+      summary: '3 of 8 corners',
+      progress: 0.375,
+      details: 'worst slack 12 ps',
+    })
+    assert.equal(result.brief, undefined)
+    assert.equal(result.task.state, 'watching')
+    assert.equal(result.task.request.code, CORRECT_BUILDER)
+    assert.equal(result.task.nextSampleAt, h.clock.at + 30_000)
+    assert.deepEqual(await h.ledger.briefs(h.connectionId), [])
+  } finally {
+    await h.dispose()
   }
 })

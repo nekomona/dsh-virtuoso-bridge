@@ -150,7 +150,7 @@ class Worker:
         exc_type = JobTimeout if reason == "timeout" else JobCancelled
         return interrupt_thread(self.job_thread, exc_type)
 
-    def _stop_job(self, reason: str) -> bool:
+    def _stop_job(self, reason: str, runner: JobRunner | None = None) -> bool:
         """Ask the running job to stop and make sure it is reported either way.
 
         An async exception only lands at a bytecode boundary, so a job blocked in
@@ -158,15 +158,25 @@ class Worker:
         grace thread commits the cancelled/timeout artifacts and answers the
         pending ``run`` request once the grace expires; a job that unwinds sooner
         answers for itself and the grace thread stands down.
+
+        ``runner`` names the job the caller means (the watchdog always passes the
+        runner that armed it). A caller that names a job this worker no longer
+        runs does nothing: a late timeout must never cancel a later job.
         """
-        runner = self.runner
-        if runner is None:
+        with self.lock:
+            current = self.runner
+            busy = self.busy
+            job_id = self.job_id
+        if current is None or not busy:
             return False
-        runner.request_cancel(reason)
+        if runner is not None and current is not runner:
+            log(f"ignoring a {reason} for a job that already settled (current={job_id})", "debug")
+            return False
+        current.request_cancel(reason)
         threading.Thread(
             target=self._finalize_after_grace,
-            args=(runner, reason),
-            name=f"vb-cancel-{self.job_id}",
+            args=(current, reason),
+            name=f"vb-cancel-{job_id}",
             daemon=True,
         ).start()
         return True
@@ -224,8 +234,10 @@ class Worker:
                 timeout_sec=params.get("timeoutSec"),
                 cancel_event=self.cancel_event,
                 capture_files=True,
-                on_timeout=self._stop_job,
             )
+            # Bound to this job's runner: a timeout that fires after this job
+            # settled must never be able to cancel a later job on this worker.
+            runner.on_timeout = lambda reason, _runner=runner: self._stop_job(reason, _runner)
             self.runner = runner
             outcome = runner.run()
             workdir = runner.workdir
@@ -309,11 +321,14 @@ class Worker:
         with self.lock:
             busy = self.busy
             current = self.job_id
+            runner = self.runner
         if not busy:
             return {"cancelled": False}
         if requested and str(requested) != current:
             return {"cancelled": False}
-        delivered = self._stop_job("cancelled")
+        # Name the runner observed with the job id, so a cancel that raced a new
+        # job cannot land on it.
+        delivered = self._stop_job("cancelled", runner)
         log(f"cancel requested for job {current} (delivered={delivered})", "warn" if not delivered else "info")
         return {"cancelled": True}
 

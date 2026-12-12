@@ -826,6 +826,33 @@ test('a job timeout settles the run and leaves coherent artifacts', { skip: NO_W
   assert.ok(JOB_STATES.has(status?.state), `timed-out job must carry a known state, saw ${status?.state}`)
 })
 
+test('a settled job disarms its watchdog and cannot kill the next job', { skip: NO_WORKER || NO_PYTHON }, async (t) => {
+  const root = scratch()
+  const worker = await startWorker({ session: 'watchdog-session' })
+  t.after(async () => {
+    await worker.shutdown()
+  })
+
+  // The first job finishes well inside its own timeoutSec, so its watchdog is
+  // still armed when the second job starts on the same worker. A leaked
+  // watchdog used to fire into the *current* runner and kill that second job.
+  const firstDir = writeJob(root, 'watchdog-first', 'result = "first"\n', { timeoutSec: 2 })
+  const first = await worker.request('run', { jobDir: firstDir, jobId: 'watchdog-first', timeoutSec: 2 }, { timeoutMs: 30_000 })
+  assert.equal(first?.state, 'succeeded', `the first job must succeed, saw ${JSON.stringify(first)}`)
+  assert.equal(readArtifacts(firstDir).status?.state, 'succeeded')
+
+  // Longer than the first job's timeout, so the leaked watchdog would fire
+  // while this body is still running.
+  const secondDir = writeJob(root, 'watchdog-second', 'import time\ntime.sleep(4)\nresult = "second"\n')
+  const second = await worker.request('run', { jobDir: secondDir, jobId: 'watchdog-second', timeoutSec: 60 }, { timeoutMs: 30_000 })
+  t.diagnostic(`second job after a short-timeout first job: ${JSON.stringify(second)}`)
+
+  const artifacts = readArtifacts(secondDir)
+  assert.equal(artifacts.status?.state, 'succeeded', 'the second job must not be interrupted by the first job watchdog')
+  assert.equal(artifacts.result, 'second')
+  assert.equal(artifacts.error, undefined, 'an uninterrupted job writes no error.json')
+})
+
 test('shutdown exits the worker and ends the protocol', { skip: NO_WORKER || NO_PYTHON }, async (t) => {
   const worker = await startWorker({ session: 'shutdown-session' })
   const exited = await worker.shutdown()
