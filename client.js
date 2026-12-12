@@ -357,6 +357,31 @@ window.__ModuleLoader__.load({
       'settings.diagnostics': 'Diagnostics',
       'settings.diagnosticsOk': 'All checks passed.',
       'settings.diagnosticsFail': 'Some checks failed; see details in the tool result.',
+      'section.tasks': 'Task queue',
+      'tasks.empty': 'No watch tasks yet.',
+      'tasks.unknownConnection': 'Unknown connection',
+      'tasks.kind.resource': 'server resource',
+      'tasks.kind.simulation': 'simulation',
+      'tasks.state.watching': 'watching',
+      'tasks.state.satisfied': 'brief ready',
+      'tasks.state.delivered': 'delivered',
+      'tasks.state.undelivered': 'undelivered',
+      'tasks.state.error': 'error',
+      'tasks.state.stale': 'stale',
+      'tasks.state.cancelled': 'cancelled',
+      'tasks.next': 'next sample',
+      'tasks.progress': 'consecutive',
+      'tasks.lastSample': 'last sample',
+      'tasks.noSample': 'no sample yet',
+      'tasks.brief': 'brief',
+      'tasks.brief.none': 'none yet',
+      'tasks.briefState.pending': 'pending',
+      'tasks.briefState.leased': 'claimed',
+      'tasks.briefState.acked': 'acknowledged',
+      'tasks.briefState.undelivered': 'undelivered',
+      'tasks.clean': 'Clean',
+      'tasks.showBrief': 'Show brief',
+      'tasks.hideBrief': 'Hide brief',
     }
 
     const zh = {
@@ -701,6 +726,31 @@ window.__ModuleLoader__.load({
       'settings.diagnostics': '诊断',
       'settings.diagnosticsOk': '所有检查通过。',
       'settings.diagnosticsFail': '部分检查失败；详见工具返回结果。',
+      'section.tasks': '任务队列',
+      'tasks.empty': '暂无监视任务。',
+      'tasks.unknownConnection': '未知连接',
+      'tasks.kind.resource': '服务器资源',
+      'tasks.kind.simulation': '仿真',
+      'tasks.state.watching': '监视中',
+      'tasks.state.satisfied': '简报就绪',
+      'tasks.state.delivered': '已送达',
+      'tasks.state.undelivered': '未送达',
+      'tasks.state.error': '错误',
+      'tasks.state.stale': '已失效',
+      'tasks.state.cancelled': '已取消',
+      'tasks.next': '下次采样',
+      'tasks.progress': '连续满足',
+      'tasks.lastSample': '最近采样',
+      'tasks.noSample': '尚无采样',
+      'tasks.brief': '简报',
+      'tasks.brief.none': '暂无',
+      'tasks.briefState.pending': '待领取',
+      'tasks.briefState.leased': '已领取',
+      'tasks.briefState.acked': '已确认',
+      'tasks.briefState.undelivered': '未送达',
+      'tasks.clean': '清理',
+      'tasks.showBrief': '查看简报',
+      'tasks.hideBrief': '隐藏简报',
     }
 
     const CSS = `
@@ -944,6 +994,9 @@ window.__ModuleLoader__.load({
 .vb-conflict{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--dsw-alias-state-error-primary);border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 5%,var(--dsw-alias-bg-layer-1));animation:vb-rise 160ms var(--vb-ease)}
 .vb-conflict .vb-strong{color:var(--dsw-alias-state-error-primary)}
 .vb-agent-list{display:flex;flex-direction:column}
+.vb-task-list{gap:10px}
+.vb-task{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vb-task-brief{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow:auto;max-height:240px}
 .vb-storage-link{color:var(--dsw-alias-brand-primary);font-size:12px;text-decoration:none;cursor:pointer}
 .vb-server-group{display:flex;flex-direction:column;gap:8px;min-width:0}
 .vb-server-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-2);min-width:0}
@@ -1218,6 +1271,28 @@ window.__ModuleLoader__.load({
         const hours = Math.floor(minutes / 60)
         if (hours < 24) return `${hours}h ago`
         return `${Math.floor(hours / 24)}d ago`
+      }
+    }
+
+    /** A future instant, so a scheduled sample reads "in 30 seconds" and not "now". */
+    function relativeTimeUntil(value) {
+      const target = Number(value)
+      if (!Number.isFinite(target) || target <= 0) return '—'
+      const seconds = Math.round((target - Date.now()) / 1000)
+      const magnitude = Math.abs(seconds)
+      try {
+        const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+        if (magnitude < 5) return formatter.format(0, 'second')
+        if (magnitude < 60) return formatter.format(seconds, 'second')
+        const minutes = Math.round(seconds / 60)
+        if (Math.abs(minutes) < 60) return formatter.format(minutes, 'minute')
+        const hours = Math.round(minutes / 60)
+        if (Math.abs(hours) < 24) return formatter.format(hours, 'hour')
+        return formatter.format(Math.round(hours / 24), 'day')
+      } catch {
+        if (magnitude < 5) return 'now'
+        const unit = magnitude < 60 ? `${magnitude}s` : magnitude < 3600 ? `${Math.round(magnitude / 60)}m` : `${Math.round(magnitude / 3600)}h`
+        return seconds > 0 ? `in ${unit}` : `${unit} ago`
       }
     }
 
@@ -2257,6 +2332,37 @@ window.__ModuleLoader__.load({
       }
 
       /**
+       * Watch tasks grouped the way the connection section groups servers: one
+       * block per connection, in server order, with the tasks of a connection
+       * the settings no longer know collected at the end.
+       */
+      function groupTasks(tasks, connections) {
+        const byConnection = new Map()
+        for (const task of tasks || []) {
+          const id = String(task?.connectionId || '')
+          const list = byConnection.get(id) ?? []
+          list.push(task)
+          byConnection.set(id, list)
+        }
+        const groups = []
+        const seen = new Set()
+        for (const server of groupConnections(connections || [])) {
+          for (const connection of server.connections) {
+            const id = String(connection.id)
+            const list = byConnection.get(id)
+            if (!list?.length) continue
+            seen.add(id)
+            groups.push({ key: id, label: connection.name || id, known: true, tasks: list })
+          }
+        }
+        for (const [id, list] of byConnection) {
+          if (seen.has(id) || !list.length) continue
+          groups.push({ key: id, label: id, known: false, tasks: list })
+        }
+        return groups
+      }
+
+      /**
        * Base connection plus every workdir sub-instance, in the shape used to
        * match a discovered instance to the configuration it already belongs to.
        */
@@ -2403,7 +2509,7 @@ window.__ModuleLoader__.load({
 
       // Pure presentation helpers, exposed for the Node tests. DSH only reads
       // inject/apply from the plugin object, so this stays internal.
-      apply.__test = { groupConnections, connectionTargets, instanceOwner, normalizeRemotePath, instanceErrorHint, daemonCompatibility }
+      apply.__test = { groupConnections, groupTasks, connectionTargets, instanceOwner, normalizeRemotePath, instanceErrorHint, daemonCompatibility }
 
       function historyTypeKey(kind) {
         const text = String(kind || '')
@@ -2603,6 +2709,93 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const TASK_TERMINAL_STATES = ['delivered', 'undelivered', 'error', 'stale', 'cancelled']
+      const TASK_PILL_TONES = {
+        watching: 'starting',
+        satisfied: 'waiting',
+        delivered: 'succeeded',
+        undelivered: 'error',
+        error: 'error',
+        stale: 'waiting',
+        cancelled: 'stopped',
+      }
+
+      function TaskRow(props) {
+        const { task, busy, invoke } = props
+        const [briefOpen, setBriefOpen] = React.useState(false)
+        const terminal = TASK_TERMINAL_STATES.includes(task.state)
+        const sample = task.lastSample
+        const sampleText = sample ? (sample.ok ? sample.summary || '' : sample.error || '') : ''
+        const briefText = task.brief ? label(`tasks.briefState.${task.brief.state}`) : label('tasks.brief.none')
+        return h(
+          'div',
+          { className: 'vb-task' },
+          h(
+            'div',
+            { className: 'vb-row vb-wrap' },
+            h('span', { className: 'vb-strong vb-ellipsis', title: task.label || task.id }, task.label || shortId(task.id)),
+            h(Pill, { state: TASK_PILL_TONES[task.state] || '' }, label(`tasks.state.${task.state}`)),
+            h('span', { className: 'vb-chip' }, label(task.kind === 'wait_for_resource' ? 'tasks.kind.resource' : 'tasks.kind.simulation')),
+            task.subInstanceId ? h('span', { className: 'vb-chip' }, task.subInstanceId) : null,
+          ),
+          task.condition ? h('div', { className: 'vb-muted vb-mono' }, task.condition) : null,
+          h(
+            'div',
+            { className: 'vb-row vb-wrap vb-muted' },
+            task.state === 'watching' ? h('span', null, `${label('tasks.next')}: ${relativeTimeUntil(task.nextSampleAt)}`) : null,
+            task.kind === 'wait_for_resource'
+              ? h('span', null, `${label('tasks.progress')}: ${task.consecutive}/${task.requiredConsecutive}`)
+              : null,
+            h('span', null, `${label('tasks.brief')}: ${briefText}`),
+          ),
+          h(
+            'div',
+            { className: 'vb-muted vb-ellipsis', title: sampleText },
+            sample ? `${label('tasks.lastSample')}: ${sampleText}` : label('tasks.noSample'),
+          ),
+          task.staleReason ? h('div', { className: 'vb-muted' }, task.staleReason) : null,
+          h(
+            'div',
+            { className: 'vb-actions' },
+            terminal
+              ? h(
+                  Button,
+                  { disabled: Boolean(busy), onClick: () => invoke('task.clean', { connection: task.connectionId, task: task.id }) },
+                  label('tasks.clean'),
+                )
+              : h(
+                  Button,
+                  { disabled: Boolean(busy), onClick: () => invoke('task.cancel', { connection: task.connectionId, task: task.id }) },
+                  label('cancel'),
+                ),
+            task.brief
+              ? h(Button, { onClick: () => setBriefOpen((value) => !value) }, label(briefOpen ? 'tasks.hideBrief' : 'tasks.showBrief'))
+              : null,
+          ),
+          briefOpen && task.brief ? h('pre', { className: 'vb-task-brief' }, String(task.brief.body || '')) : null,
+        )
+      }
+
+      function TaskGroup(props) {
+        const { group, busy, invoke } = props
+        const title = group.known ? group.label : `${label('tasks.unknownConnection')}: ${group.label}`
+        return h(
+          'div',
+          { className: 'vb-server-group' },
+          h(
+            'div',
+            { className: 'vb-server-head' },
+            h(
+              'div',
+              { className: 'vb-row vb-grow vb-wrap' },
+              h('span', { className: 'vb-strong vb-ellipsis', title }, title),
+              h('span', { className: 'vb-chip' }, String(group.tasks.length)),
+            ),
+          ),
+          h('div', { className: 'vb-group-body' }, group.tasks.map((task) => h(TaskRow, { key: task.id, task, busy, invoke }))),
+        )
+      }
+
       function RuntimePanelBody(props) {
         const { state, error, live, reload } = useBridgeState()
         const { busy, error: actionError, invoke } = useAction(reload, props?.sessionId)
@@ -2621,6 +2814,7 @@ window.__ModuleLoader__.load({
         const connections = state.connections || []
         const runtimes = state.runtimes || []
         const actions = state.actions || []
+        const tasks = state.tasks || []
         const agents = state.agents || []
         const caches = state.caches || []
         const setup = state.setup || {}
@@ -2852,6 +3046,17 @@ window.__ModuleLoader__.load({
                   ),
                 )
               : h('div', { className: 'vb-card flat vb-muted' }, label('agents.empty')),
+          ),
+          h(
+            Section,
+            { title: label('section.tasks'), count: tasks.length, defaultOpen: true },
+            tasks.length
+              ? h(
+                  'div',
+                  { className: 'vb-card vb-task-list' },
+                  groupTasks(tasks, connections).map((group) => h(TaskGroup, { key: group.key, group, busy, invoke })),
+                )
+              : h('div', { className: 'vb-card flat vb-muted' }, label('tasks.empty')),
           ),
           h(
             'div',
