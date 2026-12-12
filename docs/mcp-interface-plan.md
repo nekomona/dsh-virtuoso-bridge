@@ -11,10 +11,11 @@ inside upstream `virtuoso-bridge-lite` (`mcp_server.py`, tool definitions at
 
 ## 1. Summary
 
-The plugin already exposes the bridge to DSH agents through four tools
+The plugin already exposes the bridge to DSH agents through four action tools
 (`virtuoso_bridge_runtime`, `virtuoso_bridge_api`, `virtuoso_bridge_script`,
-`virtuoso_bridge_setup`) and keeps one process-wide runtime — SSH tunnel, remote daemon,
-venv, script workers — alive across every conversation and subagent.
+`virtuoso_bridge_setup`) plus eight `virtuoso_bridge_watch_*` tools for long-horizon
+watches, and keeps one process-wide runtime — SSH tunnel, remote daemon, venv, script
+workers — alive across every conversation and subagent.
 
 Other local agents (Claude Code, Codex CLI, Cursor, a second DSH profile, a local script)
 cannot see those tools. They can run upstream's `mcp_server.py`, which opens its own
@@ -30,9 +31,9 @@ The MCP surface is deliberately **not** a 1:1 copy of the DSH tools (one mega-to
 action enum is poor MCP ergonomics) and **not** a 1:1 copy of upstream's 26 domain tools
 (they assume per-process ownership and a locally configured bridge). It is:
 
-* **26 core tools** — state, lifecycle, setup, connections, and generic execution
-  (`vb_evaluate`, `vb_api_call`, `vb_script_run`), i.e. the plugin's
-  differentiators;
+* **35 core tools** — state, lifecycle, setup, connections, generic execution
+  (`vb_evaluate`, `vb_api_call`, `vb_script_run`) and the watch tasks
+  (`vb_task_*`), i.e. the plugin's differentiators;
 * **11 extended tools** — upstream-compatible domain verbs (libraries, cells, schematic
   check, screenshot, Spectre, waveform, docs search, SKILL lookup, load file, CIW read)
   that have a stable mapping and real agent value;
@@ -47,13 +48,20 @@ Implemented on 2026-12-12:
   `describe_pdk` to every `virtuoso_bridge_script` job (also as `pdk.*`);
   the installed skill documents them in `references/pdk-python-api.md`.
 * **MCP server** — `lib/mcp/` implements the Streamable HTTP endpoint, the
-  37-tool registry, resources, prompts, sessions, token hashing, rate limits and
+  46-tool registry, resources, prompts, sessions, token hashing, rate limits and
   the readOnly/standard/admin scopes.
+* **Watch tasks over MCP** — the plugin's durable task ledger is exposed as
+  `vb_task_submit/list/status/cancel/briefs/wait/ack/sweep` plus the admin-only
+  `vb_task_notify`; `vb_task_submit` supports the tasks extension
+  (`tasks/get|result|cancel|list`, `execution.taskSupport`), and a `GET`
+  `text/event-stream` stream pushes `notifications/tasks/status` for the
+  handles of the calling token.
 * **Settings panel** — the **MCP server** card enables the endpoint, selects the
   profile and scope, rotates or revokes the token, shows the one-time client
   configuration and closes sessions.
-* **Tests** — `tests/mcp-*.test.mjs` and `tests/pdk.test.mjs` cover the protocol,
-  registry, server, settings and PDK discovery.
+* **Tests** — `tests/mcp-*.test.mjs`, `tests/watch-*.test.mjs` and
+  `tests/pdk.test.mjs` cover the protocol, registry, server, settings, task
+  watcher and PDK discovery.
 
 ### Configuring the server
 
@@ -87,10 +95,10 @@ actions. The operator reference is [mcp-server.md](mcp-server.md).
    two tunnels to the same host, two daemons racing for the same port, two venvs, divergent
    state in the dashboard. MCP must call the existing manager.
 2. **No new engine.** The plugin wraps existing VBL/DSH APIs rather than adding parallel
-   infrastructure (`docs/plugin-guide.md:541`). No MCP-side job store, scheduler,
-   dialog manager or simulation runner. `vb_script_run` reuses
-   `manager.runScript`; Maestro and long simulations stay on the bridge APIs and the
-   documented recipes.
+   infrastructure (`docs/plugin-guide.md:661`). No MCP-side job store, dialog manager or
+   simulation runner: `vb_script_run` reuses `manager.runScript`, and the one scheduler is
+   the plugin's task watcher, which dispatches no simulation and only samples. Maestro and
+   long simulations stay on the bridge APIs and the documented recipes.
 3. **DSH permission cards are unavailable to non-DSH callers.** `save_connection`,
    `trust_host`, install and similar operations normally raise a DSH approval. An MCP
    client cannot answer it, so the MCP token scope becomes the authorization boundary.
@@ -105,7 +113,8 @@ actions. The operator reference is [mcp-server.md](mcp-server.md).
 * Giving each MCP client its own tunnel or daemon.
 * Automatic launch of Virtuoso, lock removal, or process termination (upstream is explicit
   about this too).
-* A second Maestro job runner, scheduler, or dialog automation surface.
+* A second Maestro job runner or dialog automation surface; the task watcher only observes
+  and never dispatches a simulation.
 * Remote (non-loopback) MCP access, OAuth, or multi-user auth in v1.
 
 ---
@@ -124,14 +133,15 @@ actions. The operator reference is [mcp-server.md](mcp-server.md).
                               |
                               v
  +-------------------------- DSH host process --------------------------+
- | lib/mcp/server.js   JSON-RPC, sessions, auth, rate limits, SSE       |
- |   +- lib/mcp/registry.js   schemas, annotations, scopes, aliases     |
+ | lib/mcp/server.js   JSON-RPC, sessions, auth, rate limits, stream    |
+ |   +- lib/mcp/registry.js   schemas, annotations, profiles, scopes     |
  |        +- lib/mcp/handlers.js                                        |
  |             +- BridgeManager  <- the same instance the DSH tools use |
  |             |    +- configured SSH tunnel (or none for local)        |
  |             |    +- remote daemon --> Virtuoso CIW                   |
  |             |    +- sidecar: status/describe/call/ciw/dialogs        |
  |             |    +- script workers + script jobs                     |
+ |             |    +- TaskWatcher: ledger, scheduler, wake, notifier   |
  |             +- SetupManager: venv, source, instructions, caches      |
  +----------------------------------------------------------------------+
 ```
@@ -154,13 +164,17 @@ Consequences that shape the design:
 `ctx.inject(['webServer'])` block that registers `lib/http.js`:
 
 * `POST /__dsh/virtuoso-bridge/mcp` — one JSON-RPC message or a batch; replies with
-  `application/json`, or `text/event-stream` when the client accepts SSE for
-  progress; notifications get `202 Accepted` and no body.
-* `GET` — optional server-to-client SSE stream (progress, state changes). Not
-  required for v1; implement behind a capability flag.
+  `application/json`, and notifications get `202 Accepted` and no body. The reply never
+  switches to SSE: a long call is held open by the client, not streamed back.
+* `GET` — the server-to-client notification stream. It needs `Accept: text/event-stream`
+  and an `Mcp-Session-Id` header (`400` without one, `404` for an unknown id, `406` without
+  the accept header) and delivers `notifications/tasks/status` for the task handles of the
+  calling token. `503` when no task watcher exists, `429` past four streams per token.
 * `DELETE` — end an `Mcp-Session-Id` session.
-* Sessions are optional: stateless calls work without a session header. A session is
-  created only when the client asks for SSE/progress. Idle TTL 30 min, max 16 sessions.
+* Sessions are optional for calls: a request without the header is answered statelessly.
+  `initialize` creates one and returns its id in the `Mcp-Session-Id` response header; an
+  unknown id is `404`. Idle TTL 30 min; the same timer prunes expired task handles and rate
+  buckets.
 * The existing `MAX_BODY_BYTES` (2 MiB) cap is reused; MCP adds a per-token rate limit.
 
 **Why HTTP only.** One transport keeps the footprint small: every local agent and every DSH
@@ -217,10 +231,15 @@ the token from the dashboard if it leaks.
   dashboard route, `lib/http.js`), because a web page must never reach the MCP
   endpoint through a victim's browser.
 * Require `Content-Type: application/json`; reject unknown `Mcp-Session-Id` values.
-* Rate limits per token: 60 calls/min default, 6/min for `vb_start`/`vb_restart`,
-  2/10 min for `vb_setup_install`, 20/min for `vb_simulate`, 30/min for
-  `vb_evaluate`/`vb_api_call`/`vb_script_run`. A limit returns a structured
-  `retry_after_ms`, not a generic error.
+* Rate limits per token, all in a one-minute window: 60 calls/min default, 6/min for
+  `vb_start`/`vb_restart`, 12/min for `vb_stop`, 2/min for `vb_setup_install`, 20/min for
+  `vb_simulate`, 30/min for `vb_evaluate`/`vb_api_call`/`vb_script_run`, 6/min for
+  `vb_task_submit`, 12/min for `vb_task_cancel`, 30/min for `vb_task_wait`, 60/min for
+  `vb_task_briefs`/`vb_task_ack`, 2/min for `vb_task_sweep`, 6/min for `vb_task_notify`,
+  and 240/60/60/30 per minute for `tasks/get`, `tasks/result`, `tasks/list` and
+  `tasks/cancel`. A limit returns a structured `retryAfterMs`, not a generic error.
+  At most 4 concurrent `vb_task_wait` or `tasks/result` calls and 4 notification streams
+  are held per token.
 
 ### 4.3 Secrets
 
@@ -240,7 +259,14 @@ the token from the dashboard if it leaks.
 | `vb_status`, `vb_connections`, `vb_instances`, `vb_host_key`, `vb_ping`, `vb_test_connection`, `vb_setup_status`, `vb_setup_diagnose`, `vb_script_status`, `vb_script_list`, `vb_api_describe` | readOnly |
 | `vb_start`, `vb_stop`, `vb_restart`, `vb_select_instance`, `vb_deploy_daemon`, `vb_evaluate`, `vb_api_call`, `vb_script_run`, `vb_script_cancel` | standard |
 | `vb_trust_host`, `vb_save_connection`, `vb_delete_connection`, `vb_setup_install`, `vb_setup_configure`, `vb_clear_cache` | admin |
+| `vb_task_list`, `vb_task_status`, `vb_task_briefs`, `vb_task_wait`, `vb_task_ack` | readOnly |
+| `vb_task_submit`, `vb_task_cancel` | standard |
+| `vb_task_sweep`, `vb_task_notify` | admin |
 | Extended domain verbs | readOnly or standard as listed in section 5.3 |
+
+Claiming and acking a brief is ledger bookkeeping with no external effect, so it stays
+`readOnly`; only submit, cancel, the sweep and the notifier touch anything outside the
+ledger.
 
 ---
 
@@ -253,25 +279,29 @@ the token from the dashboard if it leaks.
 | `name` | `virtuoso-bridge-dsh` (distinct from upstream `virtuoso-bridge`) |
 | `title` | Virtuoso Bridge (DSH-managed) |
 | `version` | plugin version, plus build id |
-| Protocol | `initialize` with `2025-11-25` and `2024-11-05`; `server/discover` for `2026-07-28` — the same set upstream advertises |
-| Capabilities | tools, resources, prompts, skills extension `io.modelcontextprotocol/skills` (`directoryRead: false`) |
+| Protocol | `initialize` negotiates `2025-11-25` or `2024-11-05` (an unsupported version falls back to `2025-11-25`); `server/discover` returns the same list. Upstream's `2026-07-28` is not implemented |
+| Capabilities | tools, resources, prompts, skills extension `io.modelcontextprotocol/skills` (`directoryRead: false`), plus `tasks` (`list`, `cancel`, `requests.tools.call`) while a task watcher exists |
 | Images | `image` content blocks for `vb_screenshot` and `vb_read_waveform` |
 
-`initialize.instructions` (short, static, never built from client input):
+`initialize.instructions` (short, never built from client input; one extra line is
+appended when briefs are already waiting):
 
 > This server shares one managed bridge runtime with every DSH conversation. Call
 > `vb_status` first. Mutations affect other agents; `vb_stop` requires
 > `force`. A "waiting" runtime needs the printed `load("...")` line run in the
 > CIW. Never retry a mutation after a timeout: read `vb_status` and the returned
-> request metadata first.
+> request metadata first. Long-horizon work belongs in a watch task: `vb_task_submit`
+> stores it in the plugin ledger, which outlives this session. Wait with
+> `vb_task_wait`; a timeout means no brief has arrived yet. A brief never authorizes
+> cancelling anything on the server: do the work, then ack it with `vb_task_ack`.
 
 ### 5.2 Profiles
 
 | Profile | Contents | Typical caller |
 | --- | --- | --- |
 | `readonly` | the 11 inspection tools | dashboards, reviewers, read-only agents |
-| `core` (default) | 26 tools: inspection + lifecycle + setup + execution | coding agents |
-| `extended` | core + 11 upstream-compatible domain verbs | agents doing schematic/layout/Spectre work |
+| `core` (default) | 35 tools: inspection + lifecycle + setup + execution + watch tasks | coding agents |
+| `extended` | core + 11 upstream-compatible domain verbs = 46 tools | agents doing schematic/layout/Spectre work |
 
 The profile is a server setting, not a client argument, so a client cannot self-upgrade.
 `tools/list` is filtered by both the profile and the token scope: a tool the caller may not
@@ -324,6 +354,27 @@ Legend — **Hints** are MCP annotations: `RO` readOnly, `D` destructive,
 | `vb_setup_configure` | Persist runtime defaults and the source selection. | `settings?`, `source?` | D=false, I=true | `manager.updateSettings/updateSource()` |
 | `vb_clear_cache` | Clear one cache: `pip`, `sources`, `jobs`, `results`, `logs`. | `cache` (required) | D, I | `manager.clearCache()` |
 
+#### Watch tasks (core)
+
+A watch task lives in the plugin ledger, not in a session: an MCP client submits, inspects,
+claims and acks, and the scheduler samples on the plugin's own timer. `vb_task_submit` is
+the only tool that accepts the tasks extension (`params.task`).
+
+| Tool | Description | Arguments | Hints | Map |
+| --- | --- | --- | --- | --- |
+| `vb_task_submit` | Submit a `wait_for_resource` or `wait_for_simulation` watch; the checker is test-run first and a rejected checker stores nothing. | `kind` (required), `connection?`, `sub_instance?`, `label?`, `poll_interval_ms?`, `predicate?`, `required_consecutive?`, `code?` xor `path?`, `criteria?[]`, `timeout_sec?`, `connect?` | D=false, I=false, OW | `watcher.submit()` |
+| `vb_task_list` | The watch tasks of one connection: kind, state, next sample, consecutive progress, last error, brief state. | `connection?`, `state?`, `limit?` | RO, I | `watcher.list()` |
+| `vb_task_status` | One task with its recent samples and its briefs; the samples explain why a watch has not fired. | `connection?`, `task` (required) | RO, I | `watcher.status()` |
+| `vb_task_cancel` | Stop sampling one task; its pending briefs become undelivered. | `connection?`, `task` (required) | D=false, I, OW | `watcher.cancel()` |
+| `vb_task_briefs` | Claim the pending briefs of one connection under a lease. | `connection?`, `task?`, `lease_ms?` | RO, I | `watcher.claim()` |
+| `vb_task_wait` | Long-poll until a brief exists (claimed, with its lease) or `wait_ms` elapses. | `connection?`, `task?`, `wait_ms?`, `lease_ms?` | RO, I | `watcher.wait()` |
+| `vb_task_ack` | Ack a claimed brief with the lease id the claim returned; idempotent. | `connection?`, `brief`, `lease` (required) | RO, I | `watcher.ack()` |
+| `vb_task_sweep` | Run the stale check now and drop terminal tasks past retention; a pending brief is never removed. | `connection?` | D=false, I, OW | `watcher.sweep()` |
+| `vb_task_notify` | Admin only: `show`, `configure` or `run` the out-of-band notifier (argv array, absolute `argv[0]`, never a shell command; the brief reaches it over stdin or a configured file). | `action` (required), `connection?`, `argv?[]`, `mode?`, `file?`, `timeout_sec?`, `enabled?` | D=false, I=false, OW | `watcher.notifierStatus()` / `configureNotifier()` / `flushNotifier()` |
+
+Claiming, waiting and acking are annotated read-only because they touch only the ledger —
+the same reason they stay in the `readOnly` scope (section 4.4).
+
 #### Extended: upstream-compatible domain verbs
 
 | Tool | Description | Arguments | Hints | Upstream counterpart |
@@ -340,18 +391,21 @@ Legend — **Hints** are MCP annotations: `RO` readOnly, `D` destructive,
 | `vb_load_file` | Load a local `.il` file into Virtuoso. | `path`, `timeout_sec?` | D, I=false, OW | `load_file` |
 | `vb_ciw` | Recent CIW transcript lines for diagnostics. | `runtime?`, `lines?` | RO, I, OW | — (plugin-only) |
 
-That is **26 core + 11 extended = 37 tools**; a `readonly` deployment exposes 11.
+That is **35 core + 11 extended = 46 tools**; a `readonly` deployment exposes 11.
 Section 5.4 records what changed from the DSH tools; sections 5.5-5.10 cover omissions,
 output, resources, prompts, skills and protocol details.
 
 ### 5.4 How these tools differ from the DSH plugin tools
 
-The plugin currently exposes four tools with action enums: `virtuoso_bridge_runtime`
+The plugin exposes four action tools with action enums — `virtuoso_bridge_runtime`
 (18 actions), `virtuoso_bridge_api` (2), `virtuoso_bridge_script` (4) and
-`virtuoso_bridge_setup` (9) — 33 actions in four schemas. MCP splits that into one tool per
-operation, because MCP clients discover, annotate and validate tools individually: an
-action enum hides 18 operations behind one name, cannot carry per-operation annotations,
-and makes every call pay for the union of all arguments.
+`virtuoso_bridge_setup` (9), 33 actions in four schemas — plus eight
+`virtuoso_bridge_watch_*` tools that are already one operation per tool. MCP splits the
+action enums into one tool per operation, because MCP clients discover, annotate and
+validate tools individually: an action enum hides 18 operations behind one name, cannot
+carry per-operation annotations, and makes every call pay for the union of all arguments.
+The watch tools keep their shape and change only naming (`pollIntervalMs` →
+`poll_interval_ms`), scope and delivery.
 
 Underneath, each MCP tool calls the same manager method as its DSH counterpart. The table
 records the surface change and the reason, so an agent moving between the two does not
@@ -405,6 +459,15 @@ appear:
 | `vb_describe_skill` | `api action=call client.find_skill` | Same; upstream also resolves description through the same finder. |
 | `vb_load_file` | `api action=call client.load_il` | New fixed verb; one path argument instead of a generic call or a SKILL `load(...)`. |
 | `vb_ciw` | none | New: DSH only attaches CIW output to API/script results; an external agent needs an explicit read to diagnose a quiet failure. |
+| `vb_task_submit` | `virtuoso_bridge_watch_submit` | Same arguments in snake_case; over MCP a checker `path` must be absolute. DSH wakes the submitting session with a follow-up; MCP returns the brief to the caller instead. |
+| `vb_task_list` | `virtuoso_bridge_watch_list` | Same. |
+| `vb_task_status` | `virtuoso_bridge_watch_status` | Same. |
+| `vb_task_cancel` | `virtuoso_bridge_watch_cancel` | Same. |
+| `vb_task_briefs` | `virtuoso_bridge_watch_briefs` | Same; the lease owner is the MCP session instead of a DSH agent. |
+| `vb_task_ack` | `virtuoso_bridge_watch_ack` | Same. |
+| `vb_task_wait` | none | New: a DSH session is woken by the plugin, so it needs no long-poll; an MCP client holds this call until a brief exists or `wait_ms` elapses. |
+| `vb_task_sweep` | `virtuoso_bridge_watch_sweep` | Same. |
+| `vb_task_notify` | `virtuoso_bridge_watch_notify` (`show`/`run`) | MCP adds `configure`, which is `admin`-scoped because it stores a program to start on this machine; the DSH tool deliberately cannot configure it. |
 
 ### 5.5 Deliberately omitted actions
 
@@ -450,10 +513,11 @@ purpose:
 | `virtuoso://status` | JSON runtime/daemon/instance summary | same URI as upstream, different payload |
 | `virtuoso://state` | Full redacted manager state | dashboard-equivalent |
 | `virtuoso://connections` | Redacted profiles | no secrets |
+| `virtuoso://tasks` | Watch tasks of every connection with their brief state, plus the pending-brief count | needs a task watcher |
 | `virtuoso://runtime/{runtime}` (template) | One runtime snapshot | |
-| `skill://{skill}/{path}` (template) | Installed SKILL.md and references | same scheme as upstream |
-| `docs://agent-workflows` | `references/agent-workflows.md` | Maestro/dialog recipes |
-| `docs://plugin-guide` | Plugin guide | offline help |
+| `virtuoso://tasks/{taskId}` (template) | One watch task with its recent samples and briefs | needs a task watcher |
+| `skill://{skill}/{path}` (template) | Installed SKILL.md and references | same scheme as upstream; each installed `SKILL.md` is also listed by name |
+| `docs://agent-workflows` | `references/agent-workflows.md` | Maestro/dialog/watch recipes |
 
 Reads are confined to the resolved `instructionsDir` (prefix check, no `..`),
 2 MB per file, and never expose credentials.
@@ -466,29 +530,45 @@ Reads are confined to the resolved `instructionsDir` (prefix check, no `..`),
 | `spectre-run` | `netlist`, `mode?` | start -> simulate -> read waveform; lean save guidance |
 | `maestro-long-run` | `session` | run through the bridge Maestro API, poll with a script job, read only on confirmed completion — no MCP-side runner |
 | `connection-bringup` | `connection` | host key -> human trust -> start -> status; includes the CIW load-line step |
+| `simulation-watch` | `connection` | submit a `wait_for_simulation` watch, hold `vb_task_wait`, read the brief, ack it — no polling loop |
 
 Prompt text is static and versioned with the server; it never interpolates untrusted
 content beyond the declared arguments.
 
 ### 5.9 Skills extension
 
-Same shape as upstream: `skills/list` returns
-`{uri, frontmatter, resources:[{uri, digest, size}]}` for each directory under
-`instructionsDir/skills`, and `skills/get` returns one entry. Resources use
-`skill://<name>/<relative path>`. This keeps an agent's existing Virtuoso skill
-instructions working when it moves from upstream's server to this one.
+Same shape as upstream's extension capability: the server advertises
+`io.modelcontextprotocol/skills` with `directoryRead: false` and exposes the installed
+skills through the resource layer — every `instructionsDir/skills/<name>/SKILL.md` is
+listed as `skill://<name>/SKILL.md`, and the `skill://{skill}/{path}` template reads one
+file under the same confinement rules as the other resources. There is no separate
+`skills/list` or `skills/get` method, so an agent that already knows the `skill://` URIs
+keeps working when it moves from upstream's server to this one.
 
 ### 5.10 Protocol behavior details
 
-* `tools/list` is paginated and filtered by profile; definitions are sorted by name.
-* Unknown tools and arguments are rejected with the same argument-validation error shape as
-  the DSH tools; handlers never see unvalidated input.
-* Renames use an alias table (upstream's pattern at `mcp_server.py:1503`), so a
-  transcript from an older tool name keeps working.
-* `notifications/initialized`, `notifications/cancelled` and `ping` behave
-  as specified; notifications never get a response.
-* Unknown protocol versions get JSON-RPC `-32022` with the supported list, matching
-  upstream.
+* `tools/list`, `resources/list` and `prompts/list` are paginated (page size 50, base64url
+  offset cursor) and filtered by profile and scope; tools keep registry order. While a
+  watcher exists, the `vb_task_submit` entry carries `execution.taskSupport: "optional"`.
+* Unknown methods, tools and arguments are rejected before a handler runs: `-32601` for a
+  method, `-32602` for an unknown tool, a scope the token lacks, an argument error (the
+  list is in `data.errors`) or a task-augmented call on a tool that does not support it.
+  Tool names are stable, so no alias table was needed.
+* **Tasks extension (2025-11-25).** `tools/call` with `params.task` on `vb_task_submit`
+  answers at once with `{task: {taskId, status, createdAt, lastUpdatedAt, ttl,
+  pollInterval?}}` and runs the submit in the background; `tasks/get`, `tasks/result`,
+  `tasks/cancel` and `tasks/list` operate on that handle, every task response carries
+  `_meta['io.modelcontextprotocol/related-task']`, and `tasks/result` holds up to five
+  minutes before returning `-32000` with `retryAfterMs`. An unknown id and another token's
+  id answer alike, so a task id is not probeable; a handle expires after its TTL (default
+  24 h, max 7 d) and is dropped when the token is rotated or revoked.
+* **Notification stream.** A `GET` with `Accept: text/event-stream` and a session header
+  pushes `notifications/tasks/status` for the handles of that token, and only when the
+  status or its message changed.
+* `notifications/initialized`, `notifications/cancelled`, `notifications/progress` and
+  `notifications/message` are accepted and never answered; `ping` returns an empty result.
+* An unsupported protocol version is answered with the server default (`2025-11-25`)
+  instead of an error, and `server/discover` lists the supported versions.
 
 ---
 
@@ -516,14 +596,18 @@ documented in `virtuoso-bridge-lite/mcp/README.md`, tested by
 | API introspection | None (fixed tools) | `vb_api_describe` (three zoom levels) |
 | Curated domain verbs | 26 tools | 11 in `extended`; the rest reachable generically |
 | Script jobs | None | `vb_script_run/status/list/cancel` |
+| Watch tasks | None | `vb_task_*` over the plugin's durable ledger; a brief is claimed or waited for, never pushed into a foreign session |
+| Task handles | Not exposed | `tasks/get|result|cancel|list` on a task-augmented `vb_task_submit`, bound to the calling token |
+| Server-to-client stream | Not exposed | `GET` with `Accept: text/event-stream` delivering `notifications/tasks/status` |
+| Out-of-band notifier | None | admin-scoped `vb_task_notify`: argv array, absolute `argv[0]`, no shell, brief over stdin or a file |
 | CIW diagnostics | Returned inside tool payloads | Attached to every call + `vb_ciw` |
-| Resources | `virtuoso://status`, `skill://...` | same plus state/connections/runtime/docs |
-| Prompts | 3 | 4 (3 workflows + connection bring-up) |
+| Resources | `virtuoso://status`, `skill://...` | same plus state/connections/runtime/tasks/docs |
+| Prompts | 3 | 5 (3 workflows + connection bring-up + simulation watch) |
 | Skills extension | Yes | Yes, same extension and URI scheme |
 | Auth | None (process privilege) | Bearer token, loopback, readOnly/standard/admin scopes |
 | Multi-agent attribution | None | Dashboard activity per MCP client |
 | Rate limits | Per-tool in-process | Per-token, same shape |
-| Protocol versions | 2026-07-28, 2025-11-25, 2024-11-05 | same |
+| Protocol versions | 2026-07-28, 2025-11-25, 2024-11-05 | 2025-11-25, 2024-11-05 (`server/discover` lists both) |
 | DSH dependency | None | DSH must be running |
 
 ### 6.2 Tool-by-tool mapping
@@ -549,14 +633,14 @@ documented in `virtuoso-bridge-lite/mcp/README.md`, tested by
 | `add_pin` | `vb_api_call client.schematic.*` | Generic |
 | `add_wire` | `vb_api_call client.schematic.*` | Generic |
 | `build_schematic` | `vb_api_call client.schematic.*` or `vb_script_run` | Generic; the Python API is richer |
-| `run_test` | `vb_api_call` Maestro API + existing Maestro jobs | No MCP-side job runner by design |
+| `run_test` | `vb_api_call` Maestro API + existing Maestro jobs | No MCP-side job runner by design; a long run is watched with `vb_task_submit` |
 | `test_results` | `vb_api_call` Maestro reader | Same reason |
 | `check_netlist` | `vb_script_run` over the netlist skill script | It is a skill script, not a bridge API |
 | `capture_session` | `vb_api_call client.snapshot` (v2 may add a verb) | Generic in v1 |
-| `list_pdk` | — | Server-local FS semantics; undecided |
-| `search_pdk` | — | Same |
-| `describe_pdk` | — | Same |
-| — | `vb_connections`, `vb_host_key`, `vb_trust_host`, `vb_instances`, `vb_select_instance`, `vb_deploy_daemon`, `vb_save_connection`, `vb_delete_connection`, `vb_setup_*`, `vb_clear_cache`, `vb_script_*`, `vb_api_describe`, `vb_api_call`, `vb_ciw` | Plugin-only; no upstream equivalent |
+| `list_pdk` | — (use `vb_script_run` with the `pdk.*` helpers) | Server-local FS semantics do not match the remote-first runtime |
+| `search_pdk` | — (same) | Same |
+| `describe_pdk` | — (same) | Same |
+| — | `vb_connections`, `vb_host_key`, `vb_trust_host`, `vb_instances`, `vb_select_instance`, `vb_deploy_daemon`, `vb_save_connection`, `vb_delete_connection`, `vb_setup_*`, `vb_clear_cache`, `vb_script_*`, `vb_api_describe`, `vb_api_call`, `vb_ciw`, `vb_task_*` | Plugin-only; no upstream equivalent |
 
 ### 6.3 Where the two surfaces genuinely differ
 
@@ -574,15 +658,20 @@ documented in `virtuoso-bridge-lite/mcp/README.md`, tested by
 4. **Security boundary.** Upstream is protected by stdio process ownership. An HTTP MCP
    endpoint is reachable by any local process, so the plugin needs a token + scope + audit
    story that upstream does not have.
+5. **Long-horizon work.** Upstream's tools answer inside the call, so an agent that must
+   wait polls. The plugin keeps a durable ledger per connection that outlives every
+   session and process restart: an MCP client submits a watch, the plugin samples on its
+   own timer, and the brief is claimed, waited for or fetched through a task handle. A
+   token can never wake a DSH session it does not own.
 
 ### 6.4 What to adopt from upstream
 
-* Protocol versions, `initialize`/`server/discover` negotiation and the
-  `-32022` error.
+* Protocol version negotiation through `initialize` and `server/discover`. Upstream's
+  `-32022` rejection was not adopted: an unsupported version is answered with the server
+  default, and `2026-07-28` is not implemented.
 * `resultType` + `_meta.serverInfo` + TTL/cache-scope conventions where they do
   not confuse plain clients.
 * Accurate MCP annotations on every tool.
-* Alias table for renamed tools (hidden from `tools/list`).
 * Pagination cursors, per-tool rate limits, and text/structured truncation that preserves
   recovery metadata.
 * The skills extension and the `skill://` URI scheme.
@@ -620,14 +709,15 @@ documented in `virtuoso-bridge-lite/mcp/README.md`, tested by
 The comparison above is about server surfaces. This is what an agent inside DSH actually
 has, checked in the plugin source and the installed instruction copy.
 
-**No static exposure.** DSH registers exactly four tools (`virtuoso_bridge_runtime`,
-`virtuoso_bridge_api`, `virtuoso_bridge_script`, `virtuoso_bridge_setup`). `index.js` and
-`lib/*.js` contain no MCP code; upstream's `mcp_server.py` is shipped in the npm `files`
-list but is never registered or launched. The plugin prompt section lists the four tools,
-the API targets and the skill directory, never the 26 upstream verb names. The installed
-instructions copy contains `skills/`, `references/agent-workflows.md`, `README.md` and
-`AGENTS.md`; it does not contain `mcp/README.md`, and nothing in it names the upstream
-tools.
+**No static exposure of upstream.** DSH registers twelve tools of its own: the four action
+tools (`virtuoso_bridge_runtime`, `virtuoso_bridge_api`, `virtuoso_bridge_script`,
+`virtuoso_bridge_setup`) and the eight `virtuoso_bridge_watch_*` tools. Upstream's
+`mcp_server.py` is shipped in the npm `files` list but is never registered or launched, and
+the plugin's own endpoint in `lib/mcp/` is a separate HTTP surface that a DSH agent never
+sees as a tool. The plugin prompt section lists the plugin tools, the API targets and the
+skill directory, never the 26 upstream verb names. The installed instructions copy contains
+`skills/`, `references/agent-workflows.md`, `README.md` and `AGENTS.md`; it does not
+contain `mcp/README.md`, and nothing in it names the upstream tools.
 
 **Reachability is indirect.** Of the 26 upstream verbs:
 
@@ -645,16 +735,18 @@ tools.
   `build_schematic` (the editor is a context manager, not a stateless call),
   `check_netlist` (the netlist skill runs a subprocess), and `capture_session` (CLI
   snapshot or module function).
-* 3 are not exposed: `list_pdk`, `search_pdk` and `describe_pdk`, whose local-filesystem
-  scan exists only in `mcp_server.py`.
+* 3 more are script-only: `list_pdk`, `search_pdk` and `describe_pdk` run inside a
+  `virtuoso_bridge_script` job through `runtime/vb_pdk.py` (also `pdk.*`), which reads the
+  filesystem of the machine running the script, not a remote host.
 
 **Awareness is discoverable, not named.** The API tool's description tells the agent it can
 `describe` any target; the skill references name many of the methods above
 (`client.library.list`, `client.search_docs`, `client.find_skill`,
 `client.maestro.run_and_wait`, `check_and_save`, `run_simulation`/`run_parallel`,
 `read_psf_ascii`, `client.load_il`, `execute_skill`), and `references/agent-workflows.md`
-names the Maestro and dialog calls. But no DSH context names the upstream tools, and an
-agent that never calls `describe` or loads the skill sees only four generic tools.
+names the Maestro, dialog and watch calls. But no DSH context names the upstream tools, and
+an agent that never calls `describe` or loads the skill sees only the four action tools and
+the eight watch tools.
 
 **Consequence for this plan.** The 11 extended verbs are additive, not duplicates: they give
 other agents a named, typed surface for capabilities DSH reaches only generically. They also
@@ -664,6 +756,12 @@ new operations.
 ---
 
 ## 7. Implementation plan
+
+The phases below are the plan of record. The shipped layout differs in a few places: the
+error helpers live in `lib/mcp/protocol.js`, redaction and the extended verbs live in
+`lib/mcp/handlers.js`, no alias table or live smoke script was needed, and the watch tasks
+(`lib/watch/`, `vb_task_*`) were added after Phase 2. The file map at the end of this
+section lists what exists.
 
 ### Phase 0 — protocol kernel (1–2 sessions)
 
@@ -695,7 +793,7 @@ changes in `index.js`, `lib/http.js` (route delegation), `lib/store.js`
 Files: `lib/mcp/handlers.js`, `lib/mcp/redact.js`,
 `tests/mcp-core-tools.test.mjs`.
 
-* 26 core tools with redaction and error mapping; agent attribution
+* 35 core tools with redaction and error mapping; agent attribution
   (`mcp:<client>/<session>`); CIW block formatting reused from `lib/ciw-output.js`;
   results-cache paths reused.
 * Conflict model for `vb_stop` (active agents) and `force`.
@@ -706,7 +804,7 @@ Files: `lib/mcp/handlers.js`, `lib/mcp/redact.js`,
 
 Files: `lib/mcp/resources.js`, `lib/mcp/prompts.js`, tests.
 
-* Confined resource reads, templates, skills extension, four prompts.
+* Confined resource reads, templates, skills extension, five prompts.
 * Acceptance: traversal tests, size caps, prompt rendering.
 
 ### Phase 4 — extended domain verbs (2–3 sessions)
@@ -723,7 +821,8 @@ Files: `lib/mcp/domain.js`, tests + live smoke.
 * `docs/mcp-server.md` (user guide), a section in `docs/plugin-guide.md`, README
   tool table, `site/` page(s) (English + zh-CN if the site is shipped),
   `cordis.patch.yml` defaults (`mcp.enabled: false`, `mcp.profile: core`,
-  `mcp.scope: readOnly`), `package.json` `files`, `scripts/mcp-smoke.mjs`.
+  `mcp.scope: readOnly`), `package.json` `files`. The planned `scripts/mcp-smoke.mjs`
+  was not shipped; the suite is stub-based.
 * Acceptance: `node --check` list, full `node --test tests/*.test.mjs`,
   `check-site`/`check-site-terms`, `check-no-private-data`,
   `npm pack --dry-run`.
@@ -732,17 +831,16 @@ Files: `lib/mcp/domain.js`, tests + live smoke.
 
 | File | Purpose |
 | --- | --- |
-| `lib/mcp/protocol.js` | JSON-RPC framing, versions, errors |
-| `lib/mcp/registry.js` | tool definitions, profiles, aliases, scope filter |
+| `lib/mcp/protocol.js` | JSON-RPC framing, versions, errors, pagination, task shapes |
+| `lib/mcp/registry.js` | tool definitions, profiles, scope filter |
 | `lib/mcp/validate.js` | compact schema validator (no dependency) |
-| `lib/mcp/server.js` | HTTP route, sessions, SSE, batch |
-| `lib/mcp/auth.js` | token issue/rotate/verify, rate limits |
-| `lib/mcp/handlers.js` | tool -> manager/setup mappings |
-| `lib/mcp/domain.js` | extended parity verbs |
-| `lib/mcp/resources.js` | resources + templates + skills |
-| `lib/mcp/prompts.js` | four prompts |
-| `lib/mcp/redact.js` | secret/state redaction |
-| `scripts/mcp-smoke.mjs` | live smoke (opt-in) |
+| `lib/mcp/server.js` | HTTP route, sessions, rate limits, task handles, notification stream |
+| `lib/mcp/auth.js` | token create/salt/hash/verify |
+| `lib/mcp/handlers.js` | tool -> manager/setup/watcher mappings, redaction, extended verbs |
+| `lib/mcp/resources.js` | resources + templates + installed skills |
+| `lib/mcp/prompts.js` | five prompts |
+| `lib/watch/*.js` | ledger, scheduler, checker, predicates, stale check, wake, notifier |
+| `runtime/watch_probe.py` | resource metric probe behind `wait_for_resource` |
 
 ---
 
@@ -750,18 +848,20 @@ Files: `lib/mcp/domain.js`, tests + live smoke.
 
 | Layer | Tests |
 | --- | --- |
-| Protocol | framing, batch, notifications, unknown method, invalid params, version negotiation, `-32022`, 202 responses |
-| Registry | unique names, schema validity, hints/scope consistency, profile filtering, alias resolution, pagination |
-| HTTP | auth missing/bad/rotated, loopback-only, cross-origin rejection, body cap, session TTL, SSE framing |
-| Tools | one test per core tool with a stub manager; error mapping; redaction; conflict on `vb_stop`; `force` |
+| Protocol | framing, batch, notifications, unknown method, invalid params, version negotiation, 202 responses |
+| Registry | unique names, schema validity, hints/scope consistency, profile and scope filtering, pagination |
+| HTTP | auth missing/bad/rotated, loopback-only, cross-origin rejection, body cap, session TTL, notification-stream framing |
+| Tools | stub-manager tests per tool; error mapping; redaction; conflict on `vb_stop`; `force` |
+| Watch | ledger durability and leases, scheduler timing with injected clocks, checker contract, predicates, stale check, wake, notifier, DSH tools, MCP pull and long-poll, task handles, stream |
 | Domain | mapping table snapshot; argument parity with upstream where names match |
 | Security | scope matrix, secret never in output, resource traversal, token not in logs/state |
-| Contract | validate `tools/list` against `virtuoso-bridge-lite/tests/fixtures/mcp/2026-07-28.schema.json`; compare shared tool arguments with upstream definitions |
-| Live (opt-in) | status -> start -> evaluate `1+1` -> library list -> script -> stop; skipped without `VB_MCP_LIVE=1` |
+| Contract | not automated: `tools/list` is not validated against upstream's `2026-07-28` fixture, because this server does not implement that version |
+| Live | not automated; a real client against a running DSH is verified by hand |
 
-The existing suite stays authoritative: `node --test tests/*.test.mjs` plus the checks
-in `docs/plugin-guide.md:511`. MCP tests must not need Python or a live server by
-default.
+The existing suite stays authoritative: `node --test tests/*.test.mjs` plus the development
+checks in `docs/plugin-guide.md`. MCP tests need neither Python nor a live server;
+`tests/watch-probe.test.mjs` runs the resource probe with a plain interpreter when one is on
+`PATH` and skips otherwise.
 
 ---
 
@@ -771,13 +871,15 @@ default.
 | --- | --- |
 | An MCP agent stops or restarts the runtime under a DSH agent | `vb_stop` conflict on active actions; `force` is admin; annotations; dashboard activity |
 | Token copied into a shared dotfile or logs | copy-once token, rotate button, never log; treat the copied client config as a credential |
-| Long tools outlive client timeouts | return job ids/pending for install and scripts; progress notifications when the client accepts SSE; never auto-retry |
+| Long tools outlive client timeouts | return job ids/pending for install and scripts; a long wait belongs in a watch task or a task handle; never auto-retry |
 | DSH not running when an MCP client connects | loopback connection refused; the copied config is inert until DSH starts, and the guide documents the error |
 | Two MCP servers (upstream + plugin) fight over port/daemon | `vb_` prefix, coexistence guidance, no auto-config of both |
 | Schema drift between DSH tools and MCP handlers | handlers call the same manager methods; per-tool tests; optional later extraction of shared action functions |
 | Windows loopback/permission quirks | test `::1`/`::ffff:127.x`, treat file modes as best-effort, never rely on them for auth |
 | Protocol churn | version adapter isolated in `protocol.js`; pin supported versions |
 | Arbitrary-code scope surprise | one-sentence warning next to the scope selector; default `readOnly` |
+| A brief is treated as an authorization, or wakes a session that does not own it | briefs carry no credentials and never authorize remote cancellation; a token claims only its own connection's briefs, handles are token-bound, and nothing wakes a DSH session the token does not own |
+| The notifier starts a program an attacker chose | `admin` scope only, argv array with an absolute `argv[0]`, `shell: false`, no interpolation, and the brief never on the command line |
 
 ---
 
@@ -792,7 +894,9 @@ default.
    listener? Current recommendation: same `webServer`, separate token and auth path.
 3. Persistent token vs per-start token: persistent is required for copied client configs;
    rotation covers leakage. Confirm the credentials-store API can hold it.
-4. Is SSE needed in v1 beyond progress? If not, ship POST-only and add GET later.
+4. Is SSE needed in v1 beyond progress? Resolved: the `GET` stream ships and carries
+   `notifications/tasks/status` for the calling token's handles; a POST reply never turns
+   into SSE.
 5. `vb_read_waveform` local-path semantics: accept only workspace/local paths, or add a
    transfer step for remote PSF files? Start local-only, document it.
 6. Compat mode (upstream server pointed at the plugin tunnel): does upstream honor the
@@ -807,12 +911,19 @@ default.
 - [ ] A local MCP client can list tools over HTTP without DSH-specific knowledge.
 - [ ] A Streamable HTTP MCP client can complete status -> start -> evaluate -> stop.
 - [ ] All MCP calls appear in the dashboard with client attribution.
-- [ ] At matching scope, `readonly` lists 11 tools, `core` 26, `extended` 37; no tool
+- [ ] At matching scope, `readonly` lists 11 tools, `core` 35, `extended` 46; no tool
       can exceed its scope.
 - [ ] `vb_stop` refuses while another agent is active unless `force`.
 - [ ] Every response with an unknown outcome carries request metadata and a "do not retry"
       instruction.
 - [ ] No secret appears in any response, resource, log or state snapshot.
+- [ ] A watch submitted over MCP outlives the session, and its brief is claimable with
+      `vb_task_briefs`/`vb_task_wait` or through a task handle; a brief never authorizes
+      cancelling anything on the server.
+- [ ] A token cannot read another token's task handle, and no MCP call wakes a DSH session
+      it does not own.
+- [ ] The notifier is configurable only at `admin` scope and never receives the brief on
+      its command line.
 - [ ] Shared tool contracts match upstream for `evaluate`, `list_libraries`,
       `list_cells`, `check_schematic`, `screenshot`, `simulate`,
       `read_waveform`, `search_docs`, `lookup_skill`,
@@ -827,10 +938,13 @@ default.
 
 The tool list and comparison above were derived from the repository at the pinned submodule:
 
-* `lib/tools.js` — the four DSH tools and their 33 actions (schemas at 413, 605, 689, 757);
-  prompt section at 870.
-* `lib/manager.js` — public manager surface (`callApi` 2610, `describeApi` 2652,
+* `lib/tools.js` — the four DSH action tools and their 33 actions (schemas at 528, 720,
+  804, 1140), the eight `virtuoso_bridge_watch_*` tools (899–1138) and the prompt section
+  at 1254.
+* `lib/manager.js` — public manager surface (`callApi` 2712, `describeApi` 2754,
   `runScript`/`getScript`/`listScripts`/`cancelScript`, connection/instance/deploy methods).
+* `lib/watch/*.js` and `runtime/watch_probe.py` — the ledger, scheduler, checker contract,
+  predicates, stale check, wake, notifier and resource probe behind `vb_task_*`.
 * `lib/http.js` — dashboard endpoints, token auth and same-origin policy.
 * `runtime/vb_sidecar.py` — sidecar methods (`status`, `describe`, `call`, `ciw`, `dialogs`,
   `working_dir`, and the rest).

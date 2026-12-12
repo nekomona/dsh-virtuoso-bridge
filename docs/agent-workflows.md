@@ -1,8 +1,93 @@
 # Virtuoso Bridge agent workflows
 
 These recipes use APIs already shipped in virtuoso-bridge-lite. Do not add a
-plugin-side Maestro runner, job store, dialog manager, history manager, point
-counter or scheduler. The plugin exposes the bridge; the bridge owns the logic.
+plugin-side Maestro runner, job store, dialog manager, history manager or point
+counter. The plugin exposes the bridge; the bridge owns the logic.
+
+The one thing the plugin does own is **waiting**: the task watcher samples on
+its own timer and hands the session a brief when a criterion is met. Use it
+instead of a polling loop or a watcher script of your own — see
+[Waiting for a long run](#waiting-for-a-long-run-submit-a-watch).
+
+## Waiting for a long run: submit a watch
+
+A watch task lives in the plugin's durable per-connection ledger, so it outlives
+the tool call, the turn, the session and a Host restart. The plugin dispatches
+no simulation and submits nothing; it only samples and produces exactly one
+brief per criterion.
+
+Submit with the DSH tool (the MCP tools `vb_task_*` are the same ledger):
+
+```text
+virtuoso_bridge_watch_submit kind=wait_for_simulation label="run-001" path="check_run.py" connect=true pollIntervalMs=60000
+```
+
+`path` may be inline `code` instead; a relative path resolves against the
+Session working directory, so it names the file the ordinary file tools just
+wrote. Pass `connect=true` only when the checker needs the bridge client.
+
+For `wait_for_simulation` you supply a **checker**: Python run in the bridge
+venv with the same helpers as a script job. Its last stdout line must be one
+JSON object.
+
+```python
+import json
+
+# Inspect the run with an existing bridge API — read its signature first — and
+# reduce the answer to one of running | finished | failed | unknown.
+observed = ...
+
+state = "running"
+print(json.dumps({"state": state, "summary": "<one line the agent can act on>"}))
+```
+
+`progress` (number or string) and `details` are optional; everything the
+contract does not allow is a rejection, not a sample error.
+
+- Submit **test-runs the checker once**. A contract violation, a non-zero exit
+  or a timeout is rejected with the output tail and nothing is stored.
+- A checker that already reports a terminal state creates the task and its
+  brief immediately; a running checker creates the task and the answer says it
+  is being watched, with its interval and next sample.
+- `criteria` may narrow the wake to `finished` or `failed`; it cannot add one.
+- `connect: true` only when the checker needs the bridge client; that requires
+  a running runtime, and a watch whose runtime stays gone for three intervals
+  goes stale.
+- After a successful submit, **end the turn**. The plugin wakes the session
+  with the brief; do not poll for it.
+
+`wait_for_resource` watches one server metric instead: `predicate` is
+`{metric, path, op, value}` over `load1`, `load5`, `memFreeBytes`,
+`diskFreeBytes`, `diskFreeRatio` or `quotaState`, and the brief fires once the
+predicate has held for `requiredConsecutive` samples (default 2).
+
+### Reading a brief
+
+A brief is history-free and ends with one fixed resume instruction, so a
+session that lost its context still acts correctly.
+
+1. Read the body: it names the task, the connection, the criterion and the
+   observed sample.
+2. Do the work it asks for. **A brief carries no credentials and never
+   authorizes cancelling anything on the server.**
+3. Ack it: `virtuoso_bridge_watch_ack brief=<brief id> lease=<lease id>`.
+
+If a wake was missed, claim what is waiting instead of resubmitting:
+
+```text
+virtuoso_bridge_watch_briefs
+virtuoso_bridge_watch_status task=<task id>
+```
+
+- Claiming leases a brief (5 minutes by default), so a second claimer cannot
+  take it; an expired lease returns it to `pending` and counts one attempt.
+- After three failed attempts the brief becomes `undelivered` and stays
+  visible. Nothing is auto-cancelled because delivery failed.
+- `virtuoso_bridge_watch_sweep` runs the stale check now; a stale task keeps
+  its last sample, its reason and its pending briefs.
+- `virtuoso_bridge_watch_notify action=run` hands the still-pending briefs to
+  the out-of-band notifier an administrator configured. The notifier itself is
+  configured only through the admin-scoped MCP tool `vb_task_notify`.
 
 ## Long Maestro run: submit once, observe durably
 
@@ -204,3 +289,11 @@ the automatic block is the cheap path.
   just because a SKILL poll timed out.
 - Prefer existing structured APIs over package-source introspection or raw
   shell guesses.
+- A brief is a notification, not an authorization. It never carries credentials
+  and never authorizes cancelling, deleting or resubmitting anything on the
+  server.
+- A watch that has not produced a brief is not a failed watch. Read
+  `virtuoso_bridge_watch_status` and its recent samples before deciding; a
+  long-poll timeout only means no brief has arrived yet.
+- A missed wake or an `undelivered` brief is not a reason to rerun the work.
+  Claim the pending brief first, then act on it.

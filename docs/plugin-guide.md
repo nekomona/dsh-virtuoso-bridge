@@ -19,6 +19,8 @@ for DeepSeek Harness (DSH). It manages:
 - persistent SSH tunnels and CIW-side daemons across conversations;
 - fixed-port legacy daemons and automatic-session/instance discovery;
 - batched Python jobs and direct access to the whole Python API;
+- a durable task watcher that samples on its own timer and wakes the submitting
+  session with a brief when a criterion is met;
 - a left configuration page and a right runtime panel.
 
 It is a DSH bundle with a Host half (`index.js`, `lib/`) and a Client half
@@ -35,8 +37,9 @@ whereas a detached tunnel makes that grandchild open a visible console window.
 Automatic-session connections run the read-only instance discovery before the
 tunnel is opened, so the Host forwards to the instance the sidecar will select.
 The plugin does not
-implement its own Maestro runner, job store, dialog manager, history manager, or
-scheduler; those are the upstream VBL/DSH facilities.
+implement its own Maestro runner, job store, dialog manager or history manager;
+those are the upstream VBL/DSH facilities. Its one scheduler is the task
+watcher, which dispatches no simulation and only samples.
 
 ## 2. Requirements
 
@@ -300,6 +303,11 @@ Contents:
   **Open settings** prompt.
 - **Server connections**: all connections with Start/Stop, status, and a details
   disclosure.
+- **Task queue**: the watch tasks of every connection, grouped per connection.
+  Each row shows kind, state pill, next sample as a relative time, consecutive
+  progress (for example 2 of 3), the last sample, the brief state, and the
+  actions **Cancel** (or **Clean** once the task is terminal) and
+  **Show brief**.
 - **Agent activity**: current session's agent pinned at top and highlighted.
   Each agent expands/collapses its own history. Running tools stay visible.
 - **Connection pills**: on the same line as **Last used**, each server the agent
@@ -426,6 +434,58 @@ Behavior:
 - `configure`, `set_source`
 - `caches`, `clear_cache`
 
+### `virtuoso_bridge_watch_*`
+
+Eight tools manage **watch tasks**: long-horizon requests the plugin keeps
+sampling on its own timer. The plugin dispatches no simulation and submits
+nothing; it polls and produces exactly one brief per criterion.
+
+| Tool | Purpose |
+| --- | --- |
+| `virtuoso_bridge_watch_submit` | Submit a resource or simulation watch |
+| `virtuoso_bridge_watch_list` | Tasks of one connection with state, next sample and brief state |
+| `virtuoso_bridge_watch_status` | One task with its recent samples and briefs |
+| `virtuoso_bridge_watch_cancel` | Stop one task; its pending briefs become undelivered |
+| `virtuoso_bridge_watch_briefs` | Claim the pending briefs (the pull fallback for a missed wake) |
+| `virtuoso_bridge_watch_ack` | Ack a claimed brief with the lease id the claim returned |
+| `virtuoso_bridge_watch_sweep` | Run the stale check and trim the ledger now |
+| `virtuoso_bridge_watch_notify` | Show and run the admin-configured out-of-band notifier |
+
+- `kind: "wait_for_resource"` samples one server metric through a read-only
+  probe (`load1`, `load5`, `memFreeBytes`, `diskFreeBytes`, `diskFreeRatio`,
+  `quotaState`) and fires when `{metric, path, op, value}` has held for
+  `requiredConsecutive` samples (default 2).
+- `kind: "wait_for_simulation"` takes a Python **checker** (inline `code` or a
+  file `path`) run in the bridge venv. Its last stdout line must be one JSON
+  object with `state` in `running | finished | failed | unknown` and a `summary`
+  string. Submit test-runs the checker: a contract violation, a non-zero exit or
+  a timeout is rejected with the output tail and stores nothing; an already
+  terminal checker creates the task and its brief at once.
+- After a successful submit the agent ends its turn. The plugin wakes the
+  submitting session with the brief as an ordinary follow-up turn; a delegated
+  target is refused and a subagent resolves to its tree root.
+- A brief is history-free, carries no credentials and never authorizes
+  cancelling anything on the server. Claiming leases a brief (5 minutes by
+  default); an expired lease returns it to `pending` and counts one attempt; at
+  three attempts it becomes `undelivered` and stays visible. Nothing is
+  auto-cancelled because delivery failed.
+- Task states: `watching`, `satisfied`, `delivered`, `undelivered`, `error`
+  (three consecutive sample failures, last good sample kept), `stale`,
+  `cancelled`. A stale task keeps its last sample, its reason and its pending
+  briefs; reasons are `connection-missing`, `connection-disabled`,
+  `runtime-gone`, `checker-missing` and `overdue`.
+- The ledger is one JSON file per connection under `<dataDir>/tasks/`, written
+  atomically, so tasks, briefs and delivery records survive a Host restart.
+  Leases are process-bound and return to `pending` after a restart. The sweep
+  trims sample rings and deliveries and removes terminal tasks past a 7-day
+  retention; it never removes a pending brief.
+- The out-of-band notifier is configured only through the admin-scoped MCP tool
+  `vb_task_notify`, because configuring it starts a program on this machine. The
+  DSH tool can show it and run it for the briefs still pending.
+
+The [agent workflow recipes](agent-workflows.md#waiting-for-a-long-run-submit-a-watch)
+show a checker and the brief handshake.
+
 ### MCP server
 
 The **MCP server** section of the settings page exposes the managed runtime as
@@ -444,8 +504,15 @@ a local Streamable HTTP MCP endpoint:
    same card. A tool is listed only when both profile and scope allow it.
 
 The default is `core` + `readOnly`; `standard` grants code execution in the
-bridge venv and the CIW, and `admin` adds connection, trust, install and cache
-actions. See [the MCP guide](mcp-server.md) for the full reference.
+bridge venv and the CIW, and `admin` adds connection, trust, install, cache,
+stale-sweep and notifier actions. The profiles expose 11, 35 and 46 tools.
+See [the MCP guide](mcp-server.md) for the full reference.
+
+The same watch ledger is reachable over MCP as `vb_task_*`: `vb_task_submit`
+supports the tasks extension (a handle at submit, then `tasks/get`,
+`tasks/result`, `tasks/cancel` and `tasks/list`), a `GET` stream with
+`Accept: text/event-stream` delivers `notifications/tasks/status`, and the
+admin-only `vb_task_notify` configures the out-of-band notifier.
 
 ### CIW diagnostics in tool results
 
@@ -481,6 +548,9 @@ show how to read the CIW explicitly when the block is missing or too late.
 - The right panel keeps only a storage summary.
 - Runtime diagnostics include stage, SSH backend, host-key probe, tunnel/daemon
   state, error details, and dialog inspection.
+- The task ledger is one JSON file per connection under `<dataDir>/tasks/`;
+  watch diagnostics (stale reasons, sample errors, delivery attempts) appear in
+  the panel and in the plugin log.
 
 ## 10. Security
 
@@ -493,6 +563,13 @@ show how to read the CIW explicitly when the block is missing or too late.
 - The dashboard bootstraps a per-process token over a loopback-only endpoint.
 - Remote setup paths are private and ownership-checked by VBL.
 - Shared/install-daemon setups cannot be replaced by clients.
+- A watch brief is history-free, carries no credentials and authorizes no
+  remote cancellation; an MCP token cannot wake a DSH session it does not own.
+- The out-of-band notifier is admin-scoped: an argv array with an absolute
+  executable path, no shell and no interpolation, and the brief reaches the
+  program over stdin or a file, never on the command line.
+- The resource probe is read-only: it reads load, memory, disk and quota state
+  and writes nothing on the server.
 
 ## 11. Troubleshooting
 
@@ -531,6 +608,21 @@ unreachable, the failure is reported instead of hanging forever.
   network/role fields.
 - Host-key conflicts require an explicit trust decision.
 
+### A watch never fires
+
+1. Read `virtuoso_bridge_watch_status task=<id>`: the recent samples say why —
+   a metric that was not reported, a checker that still prints `running`, or a
+   sample error.
+2. A `stale` task keeps its reason: the connection is gone or disabled, the
+   checker file disappeared, the runtime a `connect: true` checker needs stayed
+   gone for three intervals, or the next sample is far overdue.
+3. An `error` task stopped after three consecutive sample failures and keeps its
+   last good sample; it is not cancelled.
+4. A brief that shows `undelivered` reached the retry cap. Claim it with
+   `virtuoso_bridge_watch_briefs` and ack it; do not rerun the work.
+5. `the task watcher is unavailable` means the ledger could not be opened; read
+   the plugin log.
+
 ## 12. Development
 
 ```powershell
@@ -538,8 +630,11 @@ node --check index.js
 node --check client.js
 node --check lib/manager.js
 node --check lib/tools.js
+node --check lib/watch/index.js
+node --check lib/mcp/server.js
 node --test tests/*.test.mjs
 python -m py_compile runtime/vb_sidecar.py
+python -m py_compile runtime/watch_probe.py
 node --check runtime/vb_deploy.py
 node scripts/prepare-vendor.mjs --verify-only
 node scripts/check-no-private-data.mjs
@@ -573,6 +668,8 @@ parallel infrastructure.
 - First install downloads Python dependencies.
 - UI rendering depends on the DSH version and theme.
 - Live SKILL/GUI behavior depends on the installed VBL version and CIW state.
+- The watcher only observes: it dispatches no simulation, submits nothing and
+  never cancels remote work.
 
 ## 14. License
 

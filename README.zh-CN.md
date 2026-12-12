@@ -29,6 +29,12 @@ DeepSeek Harness 插件：后者负责把智能体接入 **Cadence Virtuoso** �
   哪个会话挂在哪个运行时上。
 * **面向智能体的接口** —— 整套 bridge API 作为一个工具、同一个 venv 里的批量
   Python，以及随每次结果返回的 CIW 警告。
+* **持久任务监视器** —— 提交一个长周期监视（一个服务器指标，或针对正在运行的仿真的
+  Python 检查器），不必自己轮询。插件用自己的定时器采样，任务在 Host 重启后依然存在，
+  队列显示在 **任务队列** 一节，条件满足时用 brief 唤醒提交它的会话。
+* **MCP 端点** —— 同一套托管运行时作为本地 Streamable HTTP MCP 服务器提供给其他智能体，
+  带令牌、工具档位与授权范围；监视任务以 `vb_task_*` 暴露，并支持任务句柄与通知流，
+  设置页可管理会话。
 
 ## 工具一览
 
@@ -38,9 +44,10 @@ DeepSeek Harness 插件：后者负责把智能体接入 **Cadence Virtuoso** �
 | `virtuoso_bridge_api` | 描述并调用任意 Python 对象：schematic、layout、library、symbol、Maestro、Spectre |
 | `virtuoso_bridge_script` | 在隔离 venv 中批量运行 Python，可内联代码或指向工作区文件 |
 | `virtuoso_bridge_setup` | 从内置、本地或 git 源安装、修复并诊断该 venv，管理缓存 |
+| `virtuoso_bridge_watch_*` | 提交监视（`wait_for_resource` 或 `wait_for_simulation`）、列出与取消任务、认领并确认 brief、执行过期检查与带外通知器 |
 
-界面部分：左侧的 **Virtuoso Bridge 配置**页，以及右侧显示连接、守护进程和智能体
-活动的 **Bridge runtime** 面板。
+界面部分：左侧的 **Virtuoso Bridge 配置**页（连接、智能体与监视 **任务队列**），以及
+右侧显示连接、守护进程和智能体活动的 **Bridge runtime** 面板。
 
 ## 快速开始
 

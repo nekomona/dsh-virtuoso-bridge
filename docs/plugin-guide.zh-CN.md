@@ -15,6 +15,7 @@
 - 跨会话存活的 SSH 隧道和 CIW 守护进程；
 - 固定端口旧版守护进程，以及自动会话/实例发现；
 - 批量 Python 任务和对全部 Python API 的直接访问；
+- 持久化的任务监视器：按自身定时器采样，条件满足时用简报唤醒提交它的会话；
 - 左侧配置页和右侧运行时面板。
 
 插件是标准 DSH bundle，分为 Host（`index.js`、`lib/`）和 Client（`client.js`）两半。
@@ -27,8 +28,8 @@ Windows 上必须使用非 detached：隐藏的非 detached 子进程会保留�
 的隐式子进程会继承它；detached 隧道反而会让该孙进程弹出可见控制台窗口。自动会话
 连接会先执行只读实例发现，再打开隧道，使 Host 转发到的实例与 sidecar 将要选择的
 实例一致。插件不实现自己的
-Maestro runner、job store、dialog manager、history manager 或调度器；这些能力使用
-上游 VBL/DSH 设施。
+Maestro runner、job store、dialog manager 或 history manager；这些能力使用
+上游 VBL/DSH 设施。插件唯一的调度器是任务监视器，它不派发任何仿真，只做采样。
 
 ## 2. 环境要求
 
@@ -242,6 +243,9 @@ Host 每 20 秒检查一次状态；守护进程不响应时会检查 X11 对话
 
 - **环境**：仅在环境未就绪时显示，并提供 **打开设置**。
 - **服务器连接**：所有连接，包含启动/停止、状态和详情折叠。
+- **任务队列**：按连接分组显示所有监视任务。每行显示类型、状态标签、下次采样的
+  相对时间、连续满足进度（例如 2/3）、最近采样、简报状态，以及 **取消**
+  （任务进入终态后为 **清理**）和 **查看简报** 按钮。
 - **智能体活动**：当前会话的智能体置顶并高亮。每个智能体独立展开/折叠历史；
   运行中的工具始终可见。
 - **连接 pill**：与 **最近使用** 同一行显示该智能体使用过的服务器。
@@ -349,6 +353,52 @@ result = {"windows": client.schematic.list_windows()}
 - `configure`、`set_source`
 - `caches`、`clear_cache`
 
+### `virtuoso_bridge_watch_*`
+
+八个工具管理**监视任务**：插件按自身定时器持续采样的长期请求。插件不派发任何
+仿真、也不提交任何作业；它只采样，并且每个条件只产生一份简报。
+
+| 工具 | 用途 |
+| --- | --- |
+| `virtuoso_bridge_watch_submit` | 提交资源监视或仿真监视 |
+| `virtuoso_bridge_watch_list` | 列出某连接的任务：状态、下次采样、简报状态 |
+| `virtuoso_bridge_watch_status` | 读取一个任务及其近期采样和简报 |
+| `virtuoso_bridge_watch_cancel` | 取消一个任务；其待领取简报变为未送达 |
+| `virtuoso_bridge_watch_briefs` | 领取待领取的简报（错过唤醒时的拉取兜底） |
+| `virtuoso_bridge_watch_ack` | 用领取时返回的 lease id 确认简报 |
+| `virtuoso_bridge_watch_sweep` | 立即执行失效检查并清理账本 |
+| `virtuoso_bridge_watch_notify` | 查看并运行由管理员配置的带外通知器 |
+
+- `kind: "wait_for_resource"` 通过只读探针采样一个服务器指标（`load1`、`load5`、
+  `memFreeBytes`、`diskFreeBytes`、`diskFreeRatio`、`quotaState`），当
+  `{metric, path, op, value}` 连续满足 `requiredConsecutive` 次（默认 2）后触发。
+- `kind: "wait_for_simulation"` 接受在 bridge venv 中运行的 Python **检查器**
+  （内联 `code` 或文件 `path`）。其 stdout 最后一行必须是单个 JSON 对象，`state`
+  取 `running | finished | failed | unknown`，并带 `summary` 字符串。提交时会先试跑
+  一次检查器：违反契约、非零退出或超时会被拒绝并附输出尾部，且不保存任何任务；
+  若检查器已报告终态，则任务和简报立即创建。
+- 提交成功后智能体应结束本轮。插件会以普通 follow-up 轮次唤醒提交它的会话；
+  被委派的会话会被拒绝，子智能体会解析到其树根会话。
+- 简报不含历史上下文、不含凭据，也绝不授权取消服务器上的任何东西。领取简报会加
+  租约（默认 5 分钟）；租约过期后简报回到 `pending` 并计一次尝试；累计三次后变为
+  `undelivered` 并保持可见。不会因为投递失败而自动取消任何东西。
+- 任务状态：`watching`、`satisfied`、`delivered`、`undelivered`、`error`（连续三次
+  采样失败，保留最后一次成功采样）、`stale`、`cancelled`。失效任务保留最近采样、
+  原因和待领取简报；原因包括 `connection-missing`、`connection-disabled`、
+  `runtime-gone`、`checker-missing` 和 `overdue`。
+- 账本是每连接一个 JSON 文件，位于 `<dataDir>/tasks/`，以原子方式写入，因此任务、
+  简报和投递记录在 Host 重启后仍然存在。租约绑定进程，重启后回到 `pending`。
+  sweep 会裁剪采样环和投递记录，并删除超过 7 天保留期的终态任务；它从不删除
+  待领取的简报。
+- 带外通知器只能通过 admin 作用域的 MCP 工具 `vb_task_notify` 配置，因为它会在
+  本机启动一个程序；DSH 工具只能查看它并为仍待领取的简报运行它。
+
+同一账本也可通过 MCP 的 `vb_task_*` 工具访问：`vb_task_submit` 支持 tasks 扩展
+（提交时返回句柄，随后使用 `tasks/get`、`tasks/result`、`tasks/cancel`、
+`tasks/list`），带 `Accept: text/event-stream` 的 `GET` 流会推送
+`notifications/tasks/status`。完整参考见 [MCP 指南](mcp-server.md)；
+检查器与简报流程见[智能体工作流配方](agent-workflows.md#waiting-for-a-long-run-submit-a-watch)。
+
 ### 工具结果中的 CIW 诊断
 
 调用期间 CIW 有输出时，`virtuoso_bridge_api` 的 `call` 和已结束的
@@ -378,6 +428,8 @@ Virtuoso 中的输入或另一个工具，所以请把它当作 CIW 输出，而
 - 右侧面板只保留一行存储摘要。
 - 运行时诊断包含阶段、SSH 后端、主机密钥探测、隧道/守护进程状态、错误详情和弹窗
   检查结果。
+- 任务账本是每连接一个 JSON 文件，位于 `<dataDir>/tasks/`；监视诊断（失效原因、
+  采样错误、投递尝试）显示在面板和插件日志中。
 
 ## 10. 安全
 
@@ -388,6 +440,11 @@ Virtuoso 中的输入或另一个工具，所以请把它当作 CIW 输出，而
 - Dashboard 通过仅回环可读的端点引导每进程 token。
 - 远程 setup 路径由 VBL 进行私有目录和所有权校验。
 - 共享/install-daemon setup 不能被客户端替换。
+- 监视简报不含历史上下文、不含凭据，也不授权任何远端取消；MCP token 不能唤醒
+  它不拥有的 DSH 会话。
+- 带外通知器为 admin 作用域：argv 数组、首元素为可执行文件的绝对路径、不使用
+  shell、不做插值，简报通过 stdin 或文件送达程序，绝不出现在命令行上。
+- 资源探针是只读的：只读取负载、内存、磁盘和配额状态，不在服务器上写入任何内容。
 
 ## 11. 故障排查
 
@@ -420,6 +477,17 @@ origin。如果 dashboard 服务重启，刷新 DSH 页面。
 - 检查连接编辑器中的 jump host、端口和角色字段；
 - 主机密钥冲突必须由用户显式信任。
 
+### 监视任务一直没有触发
+
+1. 读取 `virtuoso_bridge_watch_status task=<id>`：近期采样会说明原因——指标未被
+   上报、检查器仍然输出 `running`，或某次采样出错。
+2. `stale` 任务会保留原因：连接已不存在或被禁用、检查器文件消失、需要
+   `connect: true` 的检查器连续三个周期找不到运行时，或下次采样严重逾期。
+3. `error` 任务在连续三次采样失败后停止，并保留最后一次成功采样；它不会被取消。
+4. 显示 `undelivered` 的简报已到达重试上限。用 `virtuoso_bridge_watch_briefs`
+   领取并确认，不要重跑工作。
+5. `the task watcher is unavailable` 表示账本无法打开；请查看插件日志。
+
 ## 12. 开发
 
 ```powershell
@@ -427,8 +495,11 @@ node --check index.js
 node --check client.js
 node --check lib/manager.js
 node --check lib/tools.js
+node --check lib/watch/index.js
+node --check lib/mcp/server.js
 node --test tests/*.test.mjs
 python -m py_compile runtime/vb_sidecar.py
+python -m py_compile runtime/watch_probe.py
 node --check runtime/vb_deploy.py
 node scripts/prepare-vendor.mjs --verify-only
 node scripts/check-no-private-data.mjs
@@ -457,6 +528,7 @@ VBL/DSH API，而不是增加并行基础设施。
 - 首次安装需要下载 Python 依赖。
 - UI 渲染依赖 DSH 版本和主题。
 - 实际 SKILL/GUI 行为取决于已安装的 VBL 版本和 CIW 状态。
+- 监视器只观察：不派发仿真、不提交作业，也绝不取消远端工作。
 
 ## 14. 许可
 

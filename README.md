@@ -32,9 +32,15 @@ is left to the user:
   the right sidebar shows which session is attached to which runtime.
 * **Agent-ready surfaces** — the whole bridge API as one tool, batched Python in
   the same venv, and CIW warnings attached to every result.
+* **Durable task watcher** — submit a long-horizon watch (one server metric, or a
+  Python checker for a running simulation) instead of polling in a loop. The plugin
+  samples on its own timer, keeps the task across Host restarts, shows the queue in
+  the **Task queue** section, and wakes the submitting session with a brief when the
+  criterion is met.
 * **MCP endpoint** — the same managed runtime as a local Streamable HTTP MCP
-  server for other agents, with token, tool profile and authorization scope,
-  plus session management in the settings page.
+  server for other agents, with token, tool profile and authorization scope, the
+  watch tasks as `vb_task_*` with task handles and a notification stream, plus
+  session management in the settings page.
 
 ## The tools
 
@@ -44,10 +50,11 @@ is left to the user:
 | `virtuoso_bridge_api` | Describes and calls any Python object: schematics, layouts, libraries, symbols, Maestro, Spectre |
 | `virtuoso_bridge_script` | Runs batched Python in the isolated venv, inline or from a workspace file |
 | `virtuoso_bridge_setup` | Installs, repairs and diagnoses that venv from the bundled, local or git source, and manages caches |
+| `virtuoso_bridge_watch_*` | Submits a watch (`wait_for_resource` or `wait_for_simulation`), lists and cancels tasks, claims and acks briefs, runs the stale check and the out-of-band notifier |
 
 Everything else is DSH UI: a **Virtuoso Bridge** configuration page in the left
-sidebar, and a **Bridge runtime** panel on the right showing connections,
-daemons and agent activity.
+sidebar (connections, agents and the watch **Task queue**), and a **Bridge
+runtime** panel on the right showing connections, daemons and agent activity.
 
 ## Quick start
 
