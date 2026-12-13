@@ -143,7 +143,8 @@ test('a session that does not use task handles is told there is nothing to strea
   try {
     const { auth, sessionId } = await openSession(h)
     const response = await openStream(h, { auth, sessionId })
-    assert.equal(response.status, 503)
+    assert.equal(response.status, 405)
+    assert.equal(response.headers.Allow, 'POST, DELETE, OPTIONS')
     assert.match(response.body, /vbridge_task_wait/)
     assert.equal(h.server.streams.size, 0)
   } finally {

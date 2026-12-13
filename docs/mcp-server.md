@@ -333,7 +333,7 @@ a handle claims a brief but never acks it, so the ack remains a tool.
 - A `handles` session must augment the submit: `tools/list` marks it
   `execution.taskSupport: "required"` and a plain submit is refused, because a
   plain submit would leave the brief unreachable in that session.
-- `tasks/*` answers `-32601` and the notification stream answers `503` in a
+- `tasks/*` answers `-32601` and the notification stream answers `405` in a
   session that does not use handles.
 - `capabilities.tasks` is advertised only to a `handles` session, and only
   while a watcher exists.
@@ -401,13 +401,16 @@ Authorization: Bearer <token>
 The stream carries `notifications/tasks/status` for the handles of that token,
 and only when a status or status message actually changed. Loopback and token
 checks apply exactly as they do to `POST`; at most 4 streams are held per token.
+Supported streams send HTTP 200 headers immediately, even with no pending events.
+An optional GET that returns 405 (`Allow: POST, DELETE, OPTIONS`) does not end
+the session. Continue sending tool calls by POST without reconnecting.
 
 | Response | Cause |
 | --- | --- |
 | 406 | `Accept: text/event-stream` is missing |
 | 400 | the `Mcp-Session-Id` header is missing |
 | 404 | the session is unknown, expired, or belongs to another token |
-| 503 | the task watcher is unavailable, or this session does not use task handles |
+| 405 | the task watcher is unavailable, or this session does not use task handles |
 | 429 | more than four streams for this token |
 
 The stream is an accelerator. The ledger plus `vbridge_task_briefs` /

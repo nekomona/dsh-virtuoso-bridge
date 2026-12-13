@@ -70,7 +70,7 @@ Implemented on 2026-12-12:
 * **One delivery method per session** — `initialize` detects it (task handles for
   a `2025-11-25` client that declares `capabilities.tasks`, a long-poll otherwise,
   or the `mcp.delivery` override) and the session is offered only that method's
-  tools; `tasks/*` and the stream answer `-32601` / `503` elsewhere.
+  tools; `tasks/*` and the stream answer `-32601` / `405` elsewhere.
 * **Tool names carry the prefix `vbridge_`** — `vb_` read as an abbreviation of
   the software itself, so every MCP tool is `vbridge_*` and the generated client
   configuration keys the server `vbridge-dsh`. CSS classes, the `x-vb-token`
@@ -203,7 +203,7 @@ Consequences that shape the design:
 * `GET` — the server-to-client notification stream. It needs `Accept: text/event-stream`
   and an `Mcp-Session-Id` header (`400` without one, `404` for an unknown id, `406` without
   the accept header) and delivers `notifications/tasks/status` for the task handles of the
-  calling token. `503` when no task watcher exists, `429` past four streams per token.
+  calling token. `405` without a watcher or task handles, `429` past four streams per token.
 * `DELETE` — end an `Mcp-Session-Id` session.
 * Sessions are optional for calls: a request without the header is answered statelessly.
   `initialize` creates one and returns its id in the `Mcp-Session-Id` response header; an
