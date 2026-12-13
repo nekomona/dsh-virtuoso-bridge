@@ -731,3 +731,23 @@ test('a secret the credentials service no longer holds offers a new one', async 
     await h.dispose()
   }
 })
+
+test('hybrid controls configure DSH and MCP independently', async t => {
+  const h = await createHarness()
+  t.after(() => h.dispose())
+  const defaults = await h.open('Defaults')
+  const dsh = defaults.checks.find(check => check.text.includes('Use hybrid DSH tools'))
+  assert.equal(dsh.checked, false)
+  dsh.onChange({ target: { checked: true } })
+  const page = await h.draw()
+  await page.buttons.find(button => button.text.includes('Save defaults')).onClick()
+  await settle()
+  const saved = h.calls.find(call => call.action === 'setup.configure')
+  assert.equal(saved.payload.settings.dshExposure, 'hybrid')
+  assert.equal(saved.payload.settings.mcp, undefined)
+  const mcp = (await h.open('MCP server')).checks.find(check => check.text.includes('Use hybrid MCP tools'))
+  assert.equal(mcp.checked, false)
+  mcp.onChange({ target: { checked: true } })
+  await settle()
+  assert.deepEqual(h.calls.at(-1), { action: 'mcp.configure', payload: { exposure: 'hybrid' } })
+})

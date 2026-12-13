@@ -124,6 +124,10 @@ window.__ModuleLoader__.load({
       'mcp.lastSeen': 'Last seen',
       'mcp.close': 'Close',
       'mcp.disabledHint': 'Enable the server to accept local MCP clients.',
+      'settings.hybrid': 'Use hybrid DSH tools',
+      'settings.hybridHint': 'Combines watch actions. Save and restart DSH to apply. Leave off for the full named catalog.',
+      'mcp.hybrid': 'Use hybrid MCP tools',
+      'mcp.hybridHint': 'New sessions discover less common operations on demand. Leave off for clients requiring named tools or strict argument schemas.',
       'mcp.parityTools': 'Also offer the stock MCP tool names',
       'mcp.parityToolsHint': 'These verbs only mirror the upstream MCP server so its tool list matches. Switch them off to leave the DSH tools alone.',
       'mcp.delivery': 'Delivery',
@@ -539,6 +543,10 @@ window.__ModuleLoader__.load({
       'mcp.lastSeen': '最近活动',
       'mcp.close': '关闭',
       'mcp.disabledHint': '启用后本地 MCP 客户端才能连接。',
+      'settings.hybrid': '使用混合模式的 DSH 工具',
+      'settings.hybridHint': '合并监控操作。保存并重启 DSH 后生效。关闭时保留所有独立工具。',
+      'mcp.hybrid': '使用混合模式的 MCP 工具',
+      'mcp.hybridHint': '新会话按需查询低频操作。如客户端需要独立工具名或严格的参数结构，请关闭此选项。',
       'mcp.parityTools': '同时提供与标准 MCP 列表一致的工具名',
       'mcp.parityToolsHint': '这些动词只为与上游 MCP 服务器的工具列表保持一致而存在；关闭后只保留 DSH 工具。',
       'mcp.delivery': '投递方式',
@@ -3855,6 +3863,7 @@ window.__ModuleLoader__.load({
             source: { ...state.settings.source },
             pythonPath: state.settings.pythonPath,
             autoInstall: Boolean(state.settings.autoInstall),
+            dshExposure: state.settings.dshExposure || 'full',
             autoStart: [...(state.settings.autoStart || [])],
             defaultConnection: state.settings.defaultConnection || '',
             logToCiw: Boolean(state.settings.logToCiw),
@@ -4789,6 +4798,11 @@ window.__ModuleLoader__.load({
               h(CheckField, { checked: draft.ciwReport !== false, onChange: (event) => setDraft({ ...draft, ciwReport: event.target.checked }) }, label('settings.ciwReport')),
               h(CheckField, { checked: draft.installSshExtra !== false, onChange: (event) => setDraft({ ...draft, installSshExtra: event.target.checked }) }, label('backends.installExtra')),
               h('div', { className: 'vb-muted' }, label('settings.autoStartHint')),
+              h(CheckField, {
+                checked: draft.dshExposure === 'hybrid', disabled: Boolean(busy),
+                onChange: (event) => setDraft({ ...draft, dshExposure: event.target.checked ? 'hybrid' : 'full' }),
+              }, label('settings.hybrid')),
+              h('div', { className: 'vb-muted' }, label('settings.hybridHint')),
               h(
                 'div',
                 { className: 'vb-actions' },
@@ -4904,6 +4918,11 @@ window.__ModuleLoader__.load({
                       label('mcp.parityTools'),
                     ),
                     h('div', { className: 'vb-muted' }, label('mcp.parityToolsHint')),
+                    h(CheckField, {
+                      checked: mcp.exposure === 'hybrid', disabled: Boolean(busy),
+                      onChange: (event) => setMcp({ exposure: event.target.checked ? 'hybrid' : 'full' }),
+                    }, label('mcp.hybrid')),
+                    h('div', { className: 'vb-muted' }, label('mcp.hybridHint')),
                   )
                 : null,
               h(

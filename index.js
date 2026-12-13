@@ -82,15 +82,17 @@ export function apply(ctx, config = {}) {
         'virtuoso-bridge: dashboard endpoint',
       )
     })
-    tools = registerTools({ ctx, manager, log })
 
     const ready = (async () => {
       await ensureDir(dataDir)
-      await store.load()
+      const { dshExposure } = await store.load()
+      if (disposed) return
+      // Pin the catalog until the next plugin activation, including after settings edits.
+      tools = registerTools({ ctx, manager, log, exposure: dshExposure })
       manager.credentials = ctx.get('credentials')
       await manager.init()
       try {
-        skillDisposer = await registerBridgeSkill(ctx, manager, log)
+        skillDisposer = await registerBridgeSkill(ctx, manager, log, dshExposure)
       } catch (error) {
         log('warn', `could not register the bridge skill: ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -126,15 +128,15 @@ export function apply(ctx, config = {}) {
   }, 'virtuoso-bridge: host plugin')
 }
 
-async function registerBridgeSkill(ctx, manager, log) {
+async function registerBridgeSkill(ctx, manager, log, dshExposure) {
   const skills = ctx.get('skills')
   if (!skills?.register) {
     log('warn', 'skills service is unavailable; bridge documentation remains on disk')
     return undefined
   }
-  const definition = await manager.setup.skillDefinition()
+  const definition = await manager.setup.skillDefinition(dshExposure)
   if (!definition) {
-    log('warn', 'bridge skill definition is unavailable; documentation path remains in the prompt')
+    log('warn', 'bridge skill definition is unavailable; use the installed documentation')
     return undefined
   }
   const dispose = skills.register(definition)
