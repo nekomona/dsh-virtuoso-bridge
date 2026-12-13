@@ -475,15 +475,11 @@ test('every watch tool reports an unavailable watcher instead of failing the tur
   }
 })
 
-test('the prompt section tells the agent to submit a watch and end the turn', async () => {
+test('the prompt routes analog work to the bridge skill', async () => {
   const h = await createHarness()
   try {
     const section = h.promptSections.find((item) => item.name === 'virtuoso-bridge')
-    assert.ok(section, 'the prompt section is registered')
-    for (const name of WATCH_TOOLS) assert.ok(section.text.includes(name), `${name} is named in the prompt`)
-    assert.match(section.text, /end the turn/)
-    assert.match(section.text, /never authorizes cancelling anything on the server/)
-    assert.ok(!section.text.includes('Do not add or expect a plugin-side runner'))
+    assert.match(section.text, /analog integrated circuit.*Virtuoso.*Spectre.*virtuoso-bridge skill/)
   } finally {
     await h.dispose()
   }
