@@ -6,16 +6,16 @@ import { join } from 'node:path'
 import { SettingsStore } from '../lib/store.js'
 import { SetupManager } from '../lib/setup.js'
 
-test('exposure defaults to full and persists independently across activations', async t => {
+test('exposure defaults to hybrid and persists independently across activations', async t => {
   const dataDir = await mkdtemp(join(tmpdir(), 'vb-exposure-'))
   t.after(() => rm(dataDir, { recursive: true, force: true }))
   const store = new SettingsStore({ dataDir })
   const modes = data => [data.dshExposure, data.mcp.exposure]
-  assert.deepEqual(modes(await store.load()), ['full', 'full'])
-  assert.deepEqual(modes(await store.update({ dshExposure: 'hybrid' })), ['hybrid', 'full'])
-  await store.update({ mcp: { exposure: 'hybrid' } })
-  assert.deepEqual(modes(await new SettingsStore({ dataDir }).load()), ['hybrid', 'hybrid'])
-  assert.deepEqual(modes(await store.update({ dshExposure: null })), ['full', 'hybrid'])
+  assert.deepEqual(modes(await store.load()), ['hybrid', 'hybrid'])
+  assert.deepEqual(modes(await store.update({ dshExposure: 'full' })), ['full', 'hybrid'])
+  await store.update({ mcp: { exposure: 'full' } })
+  assert.deepEqual(modes(await new SettingsStore({ dataDir }).load()), ['full', 'full'])
+  assert.deepEqual(modes(await store.update({ dshExposure: null })), ['full', 'full'])
   assert.deepEqual(modes(await store.update({ mcp: { exposure: 'unknown' } })), ['full', 'full'])
 })
 

@@ -117,7 +117,7 @@ async function createHarness({ connections = [ALPHA], defaultConnection = '', pr
       return undefined
     },
   }
-  const tools = registerTools({ ctx, manager, log: () => {} })
+  const tools = registerTools({ exposure: 'full', ctx, manager, log: () => {} })
 
   return {
     dir,
@@ -465,7 +465,7 @@ test('every watch tool reports an unavailable watcher instead of failing the tur
       return undefined
     },
   }
-  registerTools({ ctx, manager: { ready: Promise.resolve(), setup: {} }, log: () => {} })
+  registerTools({ exposure: 'full', ctx, manager: { ready: Promise.resolve(), setup: {} }, log: () => {} })
   const args = { kind: 'wait_for_resource', task: 'task_1', brief: 'brief_1', lease: 'lease_1' }
   for (const name of WATCH_TOOLS) {
     const definition = registrations.find((item) => item.name === name)

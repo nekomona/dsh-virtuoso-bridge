@@ -3863,7 +3863,7 @@ window.__ModuleLoader__.load({
             source: { ...state.settings.source },
             pythonPath: state.settings.pythonPath,
             autoInstall: Boolean(state.settings.autoInstall),
-            dshExposure: state.settings.dshExposure || 'full',
+            dshExposure: state.settings.dshExposure || 'hybrid',
             autoStart: [...(state.settings.autoStart || [])],
             defaultConnection: state.settings.defaultConnection || '',
             logToCiw: Boolean(state.settings.logToCiw),
@@ -4919,7 +4919,7 @@ window.__ModuleLoader__.load({
                     ),
                     h('div', { className: 'vb-muted' }, label('mcp.parityToolsHint')),
                     h(CheckField, {
-                      checked: mcp.exposure === 'hybrid', disabled: Boolean(busy),
+                      checked: mcp.exposure !== 'full', disabled: Boolean(busy),
                       onChange: (event) => setMcp({ exposure: event.target.checked ? 'hybrid' : 'full' }),
                     }, label('mcp.hybrid')),
                     h('div', { className: 'vb-muted' }, label('mcp.hybridHint')),

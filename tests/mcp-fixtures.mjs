@@ -27,7 +27,7 @@ export function createFakeCredentials() {
 
 export function createFakeManager(overrides = {}) {
   const storeData = {
-    mcp: { enabled: true, profile: 'extended', scope: 'admin', tokens: [] },
+    mcp: { exposure: 'full', enabled: true, profile: 'extended', scope: 'admin', tokens: [] },
     connections: [],
   }
   const merge = (target, patch) => {

@@ -12,9 +12,12 @@ async function client(server, options) {
   return { session, list, call, invoke }
 }
 
-test('exposure is pinned per session, full by default and on unknown settings', async t => {
+test('exposure is pinned per session, full on unknown settings', async t => {
   const { server } = createFakeServer()
   t.after(() => server.dispose())
+  await server.manager.store.update({ mcp: { exposure: undefined } })
+  assert.equal((await client(server)).session.exposure, 'hybrid')
+  await server.admin('mcp.configure', { exposure: 'full' })
   const full = await client(server)
   assert.equal(full.session.exposure, 'full')
   const settings = await server.admin('mcp.configure', { exposure: 'hybrid' })

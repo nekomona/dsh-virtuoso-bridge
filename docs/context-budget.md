@@ -1,6 +1,6 @@
 ﻿# Bridge context and client compatibility
 
-Both interfaces default to `full`. Select `hybrid` independently to reduce tool metadata. This changes presentation, not permissions. Neither interface requires client-side schema refresh. No runtime is needed for discovery.
+Both interfaces default to `hybrid` when no selection is stored. An explicit `full` setting survives upgrades. Each interface can be switched independently. This changes presentation, not permissions. Neither interface requires client-side schema refresh. No runtime is needed for discovery.
 
 ## DSH
 
