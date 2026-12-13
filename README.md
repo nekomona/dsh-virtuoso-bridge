@@ -30,6 +30,10 @@ is left to the user:
   fork and subagent in the profile shares one tunnel and one daemon. Automatic
   sessions and workdir sub-instances are discovered and selected for you, and
   the right sidebar shows which session is attached to which runtime.
+* **Shared SSH commands** — choose **SSH backend → paramiko** and restart the
+  runtime to share authenticated connections across script workers, the API
+  and resource watchers. OpenSSH profiles are not migrated automatically.
+  See [transport scope, counters and troubleshooting](docs/command-broker.md).
 * **Agent-ready surfaces** — the whole bridge API as one tool, batched Python in
   the same venv, and CIW warnings attached to every result.
 * **Durable task watcher** — submit a long-horizon watch (one server metric, or a

@@ -202,6 +202,11 @@ window.__ModuleLoader__.load({
       'conn.sshProxy': 'SSH proxy',
       'conn.sshProxyHint': 'Paramiko only: socks5://host:port for the first SSH hop.',
       'conn.sshMaxSessions': 'Max SSH sessions',
+      'conn.brokerHint': 'Paramiko shares one authenticated command transport per destination across scripts and watchers. The daemon tunnel stays separate.',
+      'conn.broker': 'SSH command broker',
+      'conn.brokerCounts': 'Connections / calls / failed connects',
+      'conn.openSshWarning': 'OpenSSH may trigger repeated SSH logins',
+      'conn.switchBackend': 'To reuse SSH connections for commands and watchers, edit each listed connection, set SSH backend to paramiko, save, and restart any running instances.',
       'conn.daemonHost': 'Daemon host',
       'conn.deployHost': 'Deployment host',
       'conn.guiHost': 'GUI host',
@@ -254,6 +259,7 @@ window.__ModuleLoader__.load({
       'deploy.ready': 'Daemon setup prepared.',
       'deploy.loadHint': 'Load this in the intended idle CIW, then restart the runtime:',
       'deploy.copy': 'Copy load line',
+      'deploy.dismiss': 'Dismiss',
       'deploy.confirmReplace': 'Replace differing generated daemon files? The old bundle is retained by the bridge.',
       'deploy.conflictTitle': 'Existing daemon setup differs',
       'deploy.conflictHint': 'Overwrite the remote generated setup? The old bundle is retained as a backup.',
@@ -627,6 +633,11 @@ window.__ModuleLoader__.load({
       'conn.sshProxy': 'SSH 代理',
       'conn.sshProxyHint': '仅 Paramiko：第一跳使用 socks5://host:port。',
       'conn.sshMaxSessions': '最大 SSH 会话数',
+      'conn.brokerHint': 'Paramiko 让脚本和监视任务按目标主机共享已认证的 SSH 连接。守护进程隧道保持独立。',
+      'conn.broker': 'SSH 命令代理',
+      'conn.brokerCounts': '连接成功次数 / 调用次数 / 连接失败次数',
+      'conn.openSshWarning': 'OpenSSH 可能导致重复 SSH 登录',
+      'conn.switchBackend': '如需让命令和监视任务复用 SSH 连接，请逐一编辑上述连接，将 SSH 后端改为 paramiko，保存后重启正在运行的实例。',
       'conn.daemonHost': '守护进程主机',
       'conn.deployHost': '部署主机',
       'conn.guiHost': 'GUI 主机',
@@ -679,6 +690,7 @@ window.__ModuleLoader__.load({
       'deploy.ready': '守护进程设置已准备。',
       'deploy.loadHint': '在目标空闲 CIW 中加载以下命令，然后重启运行时：',
       'deploy.copy': '复制加载命令',
+      'deploy.dismiss': '关闭提示',
       'deploy.confirmReplace': '替换不同的生成文件？桥接会保留旧版本。',
       'deploy.conflictTitle': '现有守护进程设置不同',
       'deploy.conflictHint': '要覆盖远端生成的设置吗？旧版本会保留为备份。',
@@ -2155,12 +2167,16 @@ window.__ModuleLoader__.load({
         }, [runtime?.state, runtime?.error, connection.id])
         const pending = runtime?.pendingHostKey ?? testInfo?.pendingHostKey
         const daemon = runtime?.daemon ?? connection.daemon
+        const broker = runtime?.commandBroker ?? connection.commandBroker
         const daemonReady = daemon?.state === 'ready' || runtime?.health?.daemonResponsive === true
         const compatibility = daemonCompatibility(runtime?.daemonCompatibility)
         const dialogBlocked = runtime?.dialog?.status === 'blocked'
         const dialogTitle = runtime?.dialog?.dialogs?.map((item) => item.title).filter(Boolean).join(', ')
         const dialogIndeterminate = runtime?.dialog && runtime.dialog.status !== 'clear' && !dialogBlocked
+        const [dismissedHint, setDismissedHint] = React.useState(null)
+        const hintKey = JSON.stringify([connection.id, subInstanceId, runtime?.startedAt, runtime?.setupHint])
         const showSetupHint =
+          dismissedHint !== hintKey &&
           Boolean(runtime?.setupHint) &&
           !daemonReady &&
           !runtime?.wasReady &&
@@ -2250,6 +2266,9 @@ window.__ModuleLoader__.load({
                   : null,
               )
             : null,
+          broker
+            ? h('div', { className: 'vb-muted' }, `${label('conn.broker')}: ${broker.state} · ${label('conn.brokerCounts')}: ${broker.connections ?? 0} / ${broker.calls ?? 0} / ${broker.failures ?? 0}`)
+            : null,
           runtime?.tunnel && !runtime.tunnel.alive
             ? h('div', { className: 'vb-hint' }, label('conn.tunnelLostHint'))
             : null,
@@ -2311,6 +2330,7 @@ window.__ModuleLoader__.load({
                 label('conn.ciwHint'),
                 ' ',
                 h('code', { className: 'vb-code' }, runtime.setupHint),
+                h(Button, { onClick: () => setDismissedHint(hintKey) }, label('deploy.dismiss')),
               )
             : null,
           !daemonReady && runtime?.wasReady && !dialogBlocked
@@ -3092,6 +3112,11 @@ window.__ModuleLoader__.load({
           if (leftActive !== rightActive) return rightActive - leftActive
           return Number(right.lastUsedAt || 0) - Number(left.lastUsedAt || 0)
         })
+        const openSshConnections = connections.filter(connection => {
+          const host = String(connection.host ?? '').trim().toLowerCase()
+          return connection.kind !== 'local' && host && !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) &&
+            !host.endsWith('.localhost') && (connection.sshBackend || 'openssh') === 'openssh'
+        })
         const attention = runtimes.filter(
           (runtime) =>
             runtime.dialog?.status === 'blocked' ||
@@ -3224,6 +3249,16 @@ window.__ModuleLoader__.load({
                   ),
                 ),
               ),
+          openSshConnections.length
+            ? h('div', { className: 'vb-attention', role: 'status' },
+                h('div', { className: 'vb-grow' },
+                  h('div', { className: 'vb-strong' }, label('conn.openSshWarning')),
+                  h('div', { className: 'vb-wrap' }, openSshConnections.map(c => c.name || c.host).join(', ')),
+                  h('div', { className: 'vb-muted' }, label('conn.switchBackend')),
+                  h('div', { className: 'vb-attention-actions' }, h(Button, { onClick: openConfig }, label('config.open'))),
+                ),
+              )
+            : null,
           h(
             Section,
             { title: label('section.connections'), count: connections.length, defaultOpen: true },
@@ -3745,7 +3780,7 @@ window.__ModuleLoader__.load({
               h(TextField, { label: label('conn.guiHost'), value: draft.guiHost || '', onChange: update('guiHost'), placeholder: 'optional role override' }),
               h(TextField, { label: label('conn.spectreHost'), value: draft.spectreHost || '', onChange: update('spectreHost'), placeholder: 'optional' }),
               h(TextField, { label: label('conn.clientId'), value: draft.clientId || '', onChange: update('clientId'), placeholder: 'optional' }),
-              h(SelectField, { label: label('conn.backend'), value: draft.sshBackend || 'openssh', onChange: update('sshBackend') },
+              h(SelectField, { label: label('conn.backend'), value: draft.sshBackend || 'openssh', onChange: update('sshBackend'), hint: label('conn.brokerHint') },
                 h('option', { value: 'openssh' }, 'openssh'),
                 h('option', { value: 'paramiko' }, 'paramiko'),
               ),
@@ -4678,7 +4713,14 @@ window.__ModuleLoader__.load({
                       ? h(
                           'div',
                           { className: 'vb-warn' },
-                          h('div', { className: 'vb-strong' }, label('deploy.title')),
+                          h('div', { className: 'vb-row vb-wrap' },
+                            h('div', { className: 'vb-strong vb-grow' }, label('deploy.title')),
+                            h(Button, { onClick: () => setDeployResults(current => {
+                              const next = { ...current }
+                              delete next[connection.id]
+                              return next
+                            }) }, label('deploy.dismiss')),
+                          ),
                           deployResults[connection.id].shared
                             ? h('div', { className: 'vb-muted' }, deployResults[connection.id].message || label('deploy.shared'))
                             : h('div', { className: 'vb-muted' }, label('deploy.ready')),

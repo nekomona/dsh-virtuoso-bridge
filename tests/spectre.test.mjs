@@ -42,7 +42,11 @@ replies = json.loads(${JSON.stringify(JSON.stringify(replies))})
 commands = []
 def fake(command):
     commands.append(command)
-    return SimpleNamespace(status='success', output=replies.pop(0))
+    marker = command.split('printf VB_END_')[1][:32]
+    assert command.count('printf VB_END_' + marker) == len(replies)
+    output = ''.join(reply + 'VB_END_' + marker for reply in replies)
+    replies.clear()
+    return SimpleNamespace(status='success', output=output)
 def connect():
     return SimpleNamespace(run_shell_command=fake)
 output = io.StringIO()
@@ -50,7 +54,8 @@ with contextlib.redirect_stdout(output):
     exec(${JSON.stringify(spectreCode({ runs }))})
 status = json.loads(output.getvalue())
 rows = status['details']['runs']
-assert not replies and len(commands) == len(rows)
+assert not replies and len(commands) == 1
+assert commands[0].count('tail -c 65536') == len(rows)
 assert all('tail -c 65536' in cmd and 'injected' not in cmd for cmd in commands)
 ${assertions}
 `

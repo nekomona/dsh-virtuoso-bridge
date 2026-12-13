@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { BridgeManager } from '../lib/manager.js'
 
 function findPython() {
@@ -190,7 +191,9 @@ test('deploy_daemon falls back to the global default scratch root and passes the
     extraEnv: {},
   }
   const { manager } = buildManager({ connection, settings: { defaultRemoteScratchRoot: '/global/scratch' } })
+  manager.brokers.script = fileURLToPath(new URL('../runtime/vb_broker_server.py', import.meta.url))
   const result = await manager.deployDaemon('auto')
+  assert.equal(manager.brokers.snapshot(connection.id).state, 'ready')
   assert.equal(result.configuredScratchRoot, '/global/scratch')
   assert.equal(result.argv[result.argv.indexOf('--instance-port') + 1], '40001')
   await manager.dispose()

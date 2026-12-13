@@ -325,6 +325,32 @@ test('without a default connection an ambiguous call is refused, not guessed', a
   }
 })
 
+test('same-tick resource watches share one probe and retry together on the next tick', async () => {
+  let failed = true
+  const h = await createHarness({ probe: () => failed ? { ok: false, error: 'offline' } : { ok: true, metrics: { load1: 1, load5: 3 } } })
+  try {
+    const ids = []
+    for (const metric of ['load1', 'load5']) {
+      const submitted = await h.call(SUBMIT, { kind: 'wait_for_resource', predicate: { metric, op: '<', value: 2 } })
+      ids.push(submitted.value.task.id)
+    }
+    h.clock.at += 60_000
+    await h.tick()
+    assert.equal(h.probes.length, 1)
+    failed = false
+    h.clock.at += 60_000
+    await h.tick()
+    assert.equal(h.probes.length, 2)
+    for (const [index, task] of ids.entries()) {
+      const { value } = await h.call(STATUS, { task })
+      assert.deepEqual(value.task.samples.map(s => s.ok), [false, true])
+      assert.equal(value.task.consecutive, 1 - index)
+    }
+  } finally {
+    await h.dispose()
+  }
+})
+
 test('status explains why a watch has not fired yet', async () => {
   const h = await createHarness({ probe: () => ({ ok: true, metrics: { load1: 0.9 } }) })
   try {

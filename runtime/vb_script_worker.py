@@ -379,6 +379,12 @@ def main(argv: list[str] | None = None) -> int:
     except OSError:  # pragma: no cover - only on exotic stdio setups
         _PROTOCOL_FD = None
 
+    # Install before the first job takes its import snapshot. Otherwise a job
+    # running inside the checkout could prune the patched transport module.
+    if "VB_PLUGIN_BROKER_PORT" in os.environ or "VB_PLUGIN_BROKER_TOKEN" in os.environ:
+        from vb_broker_client import install_broker
+
+        install_broker()
     worker = Worker(runtime=args.runtime, session=args.session)
     emit(
         {
