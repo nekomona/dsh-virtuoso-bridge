@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BridgeManager } from '../lib/manager.js'
 import { McpServer } from '../lib/mcp/server.js'
-import { ALPHA, createFakeManager, issueToken, openSession, postJson } from './mcp-fixtures.mjs'
+import { ALPHA, createFakeManager, createGate, issueToken, openSession, postJson } from './mcp-fixtures.mjs'
 
 function fixture() {
   const { store } = createFakeManager()
@@ -29,8 +29,8 @@ test('HTTP hybrid calls reach Agent activity once, with safe metadata and closed
   await invoke('vbridge_describe', {})
   assert.equal(rows()[0].labels[0].label, 'vbridge_describe')
   assert.deepEqual(rows()[0].runtimes, {})
-  const gate = Promise.withResolvers()
-  const started = Promise.withResolvers()
+  const gate = createGate()
+  const started = createGate()
   server.handlers.vbridge_ping = async (_, { session }) => {
     await Promise.resolve()
     manager.attachAgent(session.agentId, runtime, 'private internal label')

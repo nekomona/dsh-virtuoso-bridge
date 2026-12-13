@@ -50,6 +50,16 @@ jobs:
             node --check "$file"
           done
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install bridge dependencies for the SSHRunner test
+        # Keep setuptools-generated metadata out of the npm package's src/**.
+        run: |
+          cp -R virtuoso-bridge-lite "$RUNNER_TEMP/bridge-test"
+          python3 -m pip install "$RUNNER_TEMP/bridge-test[ssh]"
+
       - name: Run the unit tests
         run: node --test tests/*.test.mjs
 

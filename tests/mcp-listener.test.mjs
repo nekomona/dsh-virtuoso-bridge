@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { SettingsStore } from '../lib/store.js'
 import { registerMcp, MCP_PATH } from '../lib/mcp/server.js'
-import { createFakeManager, createWatchHarness, TASKS_CAPABILITY } from './mcp-fixtures.mjs'
+import { createFakeManager, createGate, createWatchHarness, TASKS_CAPABILITY } from './mcp-fixtures.mjs'
 
 for (const [mode, watcher, capabilities, expected] of [
   ['watcher off', false, TASKS_CAPABILITY, 405],
@@ -24,7 +24,7 @@ for (const [mode, watcher, capabilities, expected] of [
     await once(reserve, 'close')
     await manager.store.update({ mcp: { enabled: true, exposure: 'hybrid', port } })
     const server = registerMcp({ manager, version: 'test' })
-    const release = Promise.withResolvers()
+    const release = createGate()
     t.after(async () => {
       release.resolve()
       server.dispose()
@@ -49,7 +49,7 @@ for (const [mode, watcher, capabilities, expected] of [
     }
     await post('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'cold', version: '1' }, capabilities })
     assert.ok(headers['mcp-session-id'])
-    const started = Promise.withResolvers()
+    const started = createGate()
     const status = server.handlers.vbridge_status
     server.handlers.vbridge_status = async (...args) => {
       started.resolve()

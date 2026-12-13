@@ -6,6 +6,13 @@ import { McpServer } from '../lib/mcp/server.js'
 import { createTaskWatcher } from '../lib/watch/index.js'
 import { createTimerSink } from './watch-fixtures.mjs'
 
+// Node 20 lacks Promise.withResolvers(). These test gates only need resolution.
+export function createGate() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
+}
+
 /** The DSH credentials service, as the plugin sees it: records keyed by a path, each built by a callback. */
 export function createFakeCredentials() {
   const records = new Map()
