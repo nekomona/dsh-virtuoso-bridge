@@ -75,6 +75,8 @@ Install the DSH bundle `@nekomona/dsh-virtuoso-bridge`.
 站点为双语，每章都有对应的 `.zh-CN.html`。离线阅读见
 [`docs/plugin-guide.zh-CN.md`](docs/plugin-guide.zh-CN.md)，其中包含架构、开发和限制说明。
 
+[通过可选的 DSH 和 MCP 混合工具模式减少上下文占用](docs/context-budget.md)
+
 ## 致谢
 
 基于上游 [Virtuoso Bridge](https://github.com/Arcadia-1/virtuoso-bridge-lite)

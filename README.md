@@ -87,6 +87,8 @@ The published guide is bilingual; every chapter also has a `.zh-CN.html` twin. F
 offline reading, [`docs/plugin-guide.md`](docs/plugin-guide.md) carries the same
 material with architecture, development and limitation notes.
 
+[Reduce agent context with optional hybrid DSH and MCP tools](docs/context-budget.md)
+
 ## Thanks
 
 Built on [Virtuoso Bridge](https://github.com/Arcadia-1/virtuoso-bridge-lite)
