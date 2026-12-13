@@ -83,3 +83,30 @@ test('handles retain augmented submit; wait/pull retain direct delivery and defe
     assert.ok(size < 5600, `${mode} catalog: ${size}`)
   }
 })
+
+test('direct plus deferred operations match the full catalog across scopes and delivery modes', async t => {
+  const h = await createWatchHarness()
+  t.after(() => h.dispose())
+  for (const profile of ['readonly', 'core', 'extended']) {
+    for (const scope of ['readOnly', 'standard', 'admin']) {
+      for (const delivery of ['wait', 'pull', 'handles']) {
+        await h.server.admin('mcp.configure', { profile, scope, delivery, exposure: 'full' })
+        const full = await (await client(h.server)).list()
+        await h.server.admin('mcp.configure', { exposure: 'hybrid' })
+        const hybrid = await client(h.server)
+        const names = (await hybrid.list()).map(tool => tool.name).filter(name => !['vbridge_call', 'vbridge_describe'].includes(name))
+        const { operations } = (await hybrid.call('vbridge_describe')).result.structuredContent
+        assert.deepEqual([...names, ...operations].sort(), full.map(tool => tool.name).sort(), `${profile}/${scope}/${delivery}`)
+      }
+    }
+  }
+})
+
+test('nested validation rejects inherited object keys outside the schema', async t => {
+  const { server, manager } = createFakeServer()
+  t.after(() => server.dispose())
+  await server.admin('mcp.configure', { exposure: 'hybrid' })
+  const c = await client(server)
+  assert.ok((await c.invoke('vbridge_start', { constructor: 'unexpected' })).error)
+  assert.equal(manager.calls.startRuntime, 0)
+})
