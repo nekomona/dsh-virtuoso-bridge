@@ -65,6 +65,20 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(self.pool.stats()['connections'], 1)
         self.assertEqual(self.pool.stats()['calls'], 48)
 
+    def test_profile_lookup_preserves_platform_and_identity_case(self):
+        for profile in ('dsh_hubble', 'dsh_HuBbLe'):
+            env = dict(VB_RUNTIME_PROFILE=profile, VB_REMOTE_HOST_DSH_HUBBLE='ServerA',
+                       VB_REMOTE_USER_DSH_HUBBLE='Alice', VB_SSH_MAX_SESSIONS_DSH_HUBBLE='2')
+            cfg = dict(host='ServerA', user='Alice', max_sessions=2)
+            win = broker._snapshot(env, windows=True)
+            self.assertEqual(broker._config(win, **cfg)['user'], 'Alice')
+            with self.assertRaisesRegex(broker.BrokerConfigError, 'SSH user'):
+                broker._config(win, **dict(cfg, user='alice'))
+            with self.assertRaisesRegex(broker.BrokerConfigError, 'SSH host'):
+                broker._config(broker._snapshot(env, windows=False), **cfg)
+            exact = {k.replace('DSH_HUBBLE', profile): v for k, v in env.items()}
+            self.assertEqual(broker._config(broker._snapshot(exact, windows=False), **cfg)['host'], 'ServerA')
+
     def test_route_and_method_pinning(self):
         for opts in [dict(host='c'), dict(user='root'), dict(jump_host='b'), dict(ssh_cmd='other'),
                      dict(max_sessions=3), dict(ssh_config_path='other'), dict(ssh_key_path='other'),
