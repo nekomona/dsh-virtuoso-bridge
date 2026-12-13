@@ -62,6 +62,32 @@ test('admin rejects relative paths, shell shims, renamed scripts and malformed t
   await assert.rejects(configure({}), /native/)
 })
 
+test('npm discovery prefers native PATH, skips scripts and resolves nested or hoisted binaries', async t => {
+  const { dir, codex } = await fixture(t)
+  const win = process.platform === 'win32'
+  const bin = path.join(dir, 'npm', 'bin')
+  const modules = path.join(dir, 'npm', win ? 'bin' : 'lib', 'node_modules')
+  const root = path.join(modules, '@openai', 'codex')
+  const pkg = `codex-${process.platform}-${process.arch}`
+  const target = (process.arch === 'arm64' ? 'aarch64' : 'x86_64') + '-' +
+    ({ win32: 'pc-windows-msvc', linux: 'unknown-linux-musl', darwin: 'apple-darwin' })[process.platform]
+  const binary = base => path.join(base, '@openai', pkg, 'vendor', target, 'bin', path.basename(codex.executable))
+  const nested = binary(path.join(root, 'node_modules'))
+  const hoisted = binary(modules)
+  const detect = async (search = bin) => (await validateCodexConfig({ enabled: true }, search)).executable
+  await fs.mkdir(bin, { recursive: true })
+  await fs.writeFile(path.join(bin, win ? 'codex.cmd' : 'codex'), 'not executable')
+  await fs.mkdir(path.dirname(nested), { recursive: true })
+  await fs.writeFile(nested, '#!/bin/sh', { mode: 0o700 })
+  await assert.rejects(detect(), /PATH/)
+  await fs.mkdir(path.dirname(hoisted), { recursive: true })
+  await fs.copyFile(codex.executable, hoisted)
+  assert.equal(await detect(), hoisted)
+  await fs.copyFile(codex.executable, nested)
+  assert.equal(await detect(), nested)
+  assert.equal(await detect([bin, dir].join(path.delimiter)), codex.executable)
+})
+
 test('PATH skips wrappers and one key supports distinct agent-reported threads', async t => {
   const { dir, server, store, origin, codex, issued } = await fixture(t)
   const shim = path.join(dir, 'shim')

@@ -31,7 +31,7 @@ Submit this example with DSH's virtuoso_bridge_watch_submit or MCP's vbridge_tas
 
 ## Optional Codex delivery for MCP
 
-Disabled by default. Use a dedicated MCP key with the core or extended profile and standard or admin scope. Select **+ Codex** to search the bridge host's PATH and save the first native `codex` (`codex.exe` on Windows). Expand **Codex settings** to check or override the absolute path. Shell and npm shims are skipped. Enable resume only if the watcher may start a follow-up turn.
+Disabled by default. Use a dedicated MCP key with the core or extended profile and standard or admin scope. Select **+ Codex** to search the bridge host's PATH and save the first native `codex` (`codex.exe` on Windows). If no native executable is directly on PATH, the bridge checks standard npm installations beside Codex launchers for the platform-specific binary. It never runs the wrappers. Expand **Codex settings** to check or override the absolute path. Enable resume only if the watcher may start a follow-up turn.
 
 Only give this key to trusted agents: the bridge validates UUID syntax but cannot verify ownership of a thread accessible to the host account. Previously pinned keys stay restricted until you switch to agent-provided UUIDs in Codex settings.
 
