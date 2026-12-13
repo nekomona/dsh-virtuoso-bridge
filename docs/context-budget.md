@@ -39,10 +39,10 @@ Run `node scripts/bench-context.mjs` from the repository. Sizes count serialized
 
 | Interface | Full chars | Hybrid chars | Reduction |
 |---|---:|---:|---:|
-| DSH | 14,437 | 6,393 | 55.7% |
+| DSH | 14,532 | 6,488 | 55.4% |
 | MCP readonly/readOnly | 4,131 | 2,280 | 44.8% |
 | MCP core/readOnly | 6,533 | 3,321 | 49.2% |
-| MCP core/standard | 16,207 | 5,094 | 68.6% |
-| MCP extended/admin | 26,226 | 5,094 | 80.6% |
+| MCP core/standard | 16,331 | 5,094 | 68.8% |
+| MCP extended/admin | 26,350 | 5,094 | 80.7% |
 
 The nested start example adds 41 characters. Optional discovery of its schema costs 677 characters for the request plus one text result, before any extra inference turn. Clients may include both structured and text results. Caching, native tool search and rediscovery can change actual billing; compare representative conversations before switching a dedicated agent.
