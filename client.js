@@ -2748,7 +2748,8 @@ window.__ModuleLoader__.load({
             running ? h('span', { className: 'vb-op-pulse' }) : h('span', { className: 'vb-dot running' }),
             h('span', { className: 'vb-history-type' }, `${label(historyTypeKey(item.kind))}:`),
             h('span', { className: 'vb-history-label', title: item.label || item.kind }, item.label || item.kind),
-            h('span', { className: 'vb-history-state', 'data-state': state }, stateLabel(state)),
+            h('span', { className: 'vb-history-state', 'data-state': state },
+              stateLabel(state) + (item.mcp && Number.isFinite(item.durationMs) ? ` · ${item.durationMs} ms` : '')),
             h('span', { className: 'vb-history-chevron', 'aria-hidden': true }, open ? '▾' : '▸'),
           ),
           open
@@ -2784,17 +2785,22 @@ window.__ModuleLoader__.load({
         return [...servers.values()]
       }
 
-      function McpHistoryItem({ item }) {
-        const state = item.state === 'ok' ? 'succeeded' : item.state
-        const duration = Number.isFinite(item.durationMs) ? ` · ${item.durationMs} ms` : ''
-        const title = [item.label, item.connectionId, item.runtimeId, relativeTime(item.time)].filter(Boolean).join(' · ')
-        return h('div', { className: 'vb-history-item', title },
-          h('div', { className: 'vb-history-head', style: { cursor: 'default' } },
-            state === 'running' ? h('span', { className: 'vb-op-pulse' }) : null,
-            h('span', { className: 'vb-history-label' }, item.label),
-            h('span', { className: 'vb-history-state', 'data-state': state }, stateLabel(state) + duration),
-          ),
-        )
+      // Adapt safe MCP metadata to the same expandable tool row as native calls.
+      function mcpHistoryAction(entry, connections, runtimes, sequence) {
+        const state = entry.state === 'ok' ? 'succeeded' : entry.state
+        const connection = connections?.find(c => c.id === entry.connectionId)
+        const runtime = runtimes?.find(r => r.id === entry.runtimeId)
+        return {
+          id: `mcp:${entry.time}:${sequence}`, kind: 'api', mcp: true,
+          label: entry.label, state, durationMs: entry.durationMs,
+          input: {
+            operation: entry.label,
+            connection: connection?.name || entry.connectionId,
+            runtime: runtime ? [runtime.name, runtime.subInstanceName].filter(Boolean).join(' / ') || entry.runtimeId : entry.runtimeId,
+            startedAt: new Date(entry.time).toLocaleString(),
+          },
+          output: state === 'running' ? undefined : { state: stateLabel(state), durationMs: entry.durationMs },
+        }
       }
 
       function AgentHistory(props) {
@@ -2824,7 +2830,8 @@ window.__ModuleLoader__.load({
           })
           .filter((entry) => entry && (entry.active || entry.age <= 30 * 60_000))
           .sort((left, right) => Number(right.active) - Number(left.active) || right.lastUsedAt - left.lastUsedAt)
-        const agentActions = mcp ? (agent.labels ?? []).map((entry, index) => ({ ...entry, id: `${entry.time}:${index}` }))
+        const agentActions = mcp ? (agent.labels ?? []).map((entry, index) =>
+          mcpHistoryAction(entry, props.connections, runtimes, agent.calls - index))
           : actions.filter((action) => String(action.agentId || '') === agentId)
         const running = agentActions.filter((action) => action.state === 'running')
         const completed = mcp ? agentActions.filter((entry) => entry.state !== 'running') : agentActions
@@ -2848,7 +2855,7 @@ window.__ModuleLoader__.load({
             api: true,
           }))
         const history = [...completed, ...apiHistory]
-        const renderItem = (item) => h(mcp ? McpHistoryItem : HistoryItem, { key: item.id, item, invoke })
+        const renderItem = (item) => h(HistoryItem, { key: item.id, item, invoke })
         return h(
           'div',
           { className: `vb-agent-group${isActive ? '' : ' inactive'}${current ? ' current' : ''}` },

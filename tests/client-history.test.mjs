@@ -243,8 +243,20 @@ test('MCP rows show running calls, server pills and completed outcomes without n
     for (const pill of ['lab', 'worker', 'previous']) assert.equal(listed.words.filter(word => word === pill).length, 1)
     row.onClick()
     const opened = await h.draw()
-    assert.match(opened.text, /script:check\nerror · 8 ms\nconnection.list\nsucceeded · 0 ms/)
+    assert.match(opened.text, /script:check\nerror · 8 ms/)
+    assert.match(opened.text, /connection.list\nsucceeded · 0 ms/)
     assert.equal(opened.words.filter(word => word === 'runtime.start').length, 1)
+    for (const [operation, detail] of [['runtime.start', '"connection": "lab"'], ['script:check', '"durationMs": 8'], ['connection.list', '"durationMs": 0']]) {
+      const button = opened.buttons.find(b => b.path.includes('HistoryItem') && b.text.includes(operation))
+      assert.ok(button, `expandable MCP tool: ${operation}`)
+      button.onClick()
+      const expanded = await h.draw()
+      assert.ok(expanded.text.includes(`"operation": "${operation}"`))
+      assert.ok(expanded.text.includes(detail))
+      assert.doesNotMatch(expanded.text, /opaque-key/)
+      expanded.buttons.find(b => b.path.includes('HistoryItem') && b.text.includes(operation)).onClick()
+      assert.doesNotMatch((await h.draw()).text, /"operation":/)
+    }
   } finally {
     h.dispose()
   }
