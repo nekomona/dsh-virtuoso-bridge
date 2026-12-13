@@ -15,6 +15,31 @@ from types import SimpleNamespace
 MAX_TRANSFER = 47 * 1024 * 1024  # base64 payload plus envelope fits the 64 MiB frame
 
 
+class BrokerConfigError(ValueError):
+    """Only fixed diagnostics may cross the broker boundary."""
+    messages = {
+        'host': 'SSH host outside broker profile',
+        'route': 'SSH user, jump host or proxy outside broker profile',
+        'identity': 'SSH executable or identity outside broker profile',
+        'limits': 'invalid SSH session limits',
+    }
+
+    def __init__(self, code):
+        self.public_message = self.messages.get(code, 'invalid SSH broker configuration')
+        super().__init__(self.public_message)
+
+
+def _snapshot(env, *, windows):
+    # Windows os.environ folds keys, but dict(os.environ) loses that lookup
+    # behavior. Fold only keys and the lookup suffix, never SSH identity values.
+    if not windows:
+        return dict(env)
+    snapshot = {key.upper(): value for key, value in env.items()}
+    if 'VB_RUNTIME_PROFILE' in snapshot:
+        snapshot['VB_RUNTIME_PROFILE'] = snapshot['VB_RUNTIME_PROFILE'].upper()
+    return snapshot
+
+
 def _backend(**config):
     from virtuoso_bridge.transport.paramiko_backend import ParamikoSessionBackend
     return ParamikoSessionBackend(**config)
@@ -33,21 +58,25 @@ def _config(env, *, host, user=None, jump_host=None, jump_user=None, ssh_cmd='ss
 
     hosts = {setting(f'VB_{role}_HOST') for role in ('REMOTE', 'GUI', 'DEPLOY', 'DAEMON', 'SPECTRE')}
     if not host or host not in hosts or host.startswith('-') or any(c.isspace() for c in host):
-        raise ValueError('SSH host outside broker profile')
+        raise BrokerConfigError('host')
     jump = setting('VB_JUMP_HOST')
     if jump and jump.lower().rstrip('.') == host.lower().rstrip('.'):
         jump = None
     if (user != setting('VB_REMOTE_USER') or jump_host != jump or
             jump_user != setting('VB_JUMP_USER') or proxy_url != setting('VB_SSH_PROXY', True)):
-        raise ValueError('SSH route outside broker profile')
+        raise BrokerConfigError('route')
     cmd = env.get('VB_SSH_CMD') or shutil.which('ssh') or 'ssh'
     path = env.get('VB_SSH_CONFIG') or None
     if (ssh_cmd not in ('ssh', cmd) or ssh_key_path is not None or
             (Path(ssh_config_path) if ssh_config_path else None) != (Path(path) if path else None)):
-        raise ValueError('SSH executable or identity outside broker profile')
-    limit = int(setting('VB_SSH_MAX_SESSIONS', True) or 10)
-    if max_sessions != limit or limit < 1 or not math.isfinite(connect_timeout) or connect_timeout <= 0:
-        raise ValueError('invalid SSH session limits')
+        raise BrokerConfigError('identity')
+    try:
+        limit = int(setting('VB_SSH_MAX_SESSIONS', True) or 10)
+        valid_timeout = math.isfinite(connect_timeout) and connect_timeout > 0
+    except (TypeError, ValueError, OverflowError):
+        raise BrokerConfigError('limits') from None
+    if max_sessions != limit or limit < 1 or not valid_timeout:
+        raise BrokerConfigError('limits')
     return dict(host=host, user=user, jump_host=jump, jump_user=jump_user,
                 ssh_cmd=cmd, ssh_key_path=None, ssh_config_path=Path(path) if path else None,
                 max_sessions=limit, proxy_url=proxy_url, connect_timeout=float(connect_timeout))
@@ -144,7 +173,7 @@ def _upload(backend, remote_command, data, timeout):
 
 class Pool:
     def __init__(self, *, idle_sec=600, factory=_backend, env=None):
-        self._env = dict(os.environ if env is None else env)
+        self._env = _snapshot(os.environ if env is None else env, windows=os.name == 'nt')
         self._factory = factory
         self._idle = idle_sec
         self._lock = threading.Lock()

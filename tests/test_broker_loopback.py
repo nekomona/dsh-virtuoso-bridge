@@ -112,8 +112,8 @@ class TestBrokerLoopback(unittest.TestCase):
 ''', encoding='utf8')
         env = {k: v for k, v in os.environ.items() if not k.startswith(('VB_', 'SSH_', 'PYTHON'))}
         env.update(HOME=str(self.work), USERPROFILE=str(self.work), VB_SSH_CONFIG=str(config),
-                   VB_REMOTE_HOST_T='127.0.0.2', VB_REMOTE_USER_T='alice', VB_RUNTIME_PROFILE='T',
-                   VB_SSH_BACKEND_T='paramiko',
+                   VB_REMOTE_HOST_dsh_hubble='127.0.0.2', VB_REMOTE_USER_dsh_hubble='alice', VB_RUNTIME_PROFILE='dsh_hubble',
+                   VB_SSH_BACKEND_dsh_hubble='paramiko',
                    PYTHONPATH=os.pathsep.join(map(str, (ROOT / 'runtime', ROOT / 'virtuoso-bridge-lite' / 'src'))))
         broker = subprocess.Popen([sys.executable, '-B', '-s', str(ROOT / 'runtime' / 'vb_broker_server.py')],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -152,7 +152,7 @@ class TestBrokerLoopback(unittest.TestCase):
         empty.touch()
         for _ in range(2):
             probe = subprocess.run([sys.executable, '-B', '-s', str(ROOT / 'runtime' / 'watch_probe.py'),
-                                    '--profile', 'T', '--env-file', str(empty)], env=self.client_env,
+                                    '--profile', 'dsh_hubble', '--env-file', str(empty)], env=self.client_env,
                                    cwd=self.work, text=True, capture_output=True, timeout=30, check=True)
             self.assertEqual(json.loads(probe.stdout)['metrics'], {'load1': 0.25}, probe.stdout)
         self.assertEqual((self.server.connections, self.server.auths), (1, 1))

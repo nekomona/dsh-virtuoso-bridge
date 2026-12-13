@@ -14,19 +14,21 @@ sys.path.insert(0, str(RUNTIME))
 import vb_broker_ipc as ipc
 
 DRIVER = '''
-import sys, types
+import vb_broker_pool
 class Pool:
     def __init__(self): self.calls = 0
     def call(self, config, method, args, kwargs):
         if method == 'stats': return self.calls
         self.calls += 1
         if method == 'test_connection': raise RuntimeError(args[0])
+        if method == 'download_file': raise vb_broker_pool.BrokerConfigError(args[0])
+        if method == 'upload_text': raise ValueError(args[0])
         if method == 'ensure_connected': raise TimeoutError()
         return config, args, kwargs
     def stats(self): return {'calls': self.calls, 'secret': 99} if self.swept else {}
     def sweep(self): self.swept = True
     def close(self): print('closed', flush=True)
-sys.modules['vb_broker_pool'] = types.SimpleNamespace(Pool=Pool)
+vb_broker_pool.Pool = Pool
 import vb_broker_server
 class FastSweep(vb_broker_server.Server):
     def __init__(self, *args):
@@ -79,6 +81,12 @@ class TestBroker(unittest.TestCase):
         self.assertIsInstance(stats['calls'], int)
 
     def test_failures(self):
+        with self.assertRaisesRegex(RuntimeError, 'SSH host outside broker profile'):
+            self.rpc('download_file', ('host',))
+        for method in ('download_file', 'upload_text'):
+            with self.assertRaises(RuntimeError) as failure:
+                self.rpc(method, (self.token,))
+            self.assertNotIn(self.token, str(failure.exception))
         with self.assertRaises(ConnectionError):
             ipc.call(self.port, '00' * 32, {}, 'run_command', (), {})
         with self.assertRaisesRegex(RuntimeError, 'invalid request'):

@@ -7,7 +7,7 @@ import threading
 import time
 
 import vb_broker_ipc as ipc
-from vb_broker_pool import Pool
+from vb_broker_pool import BrokerConfigError, Pool
 
 # Transfer methods exchange remote paths and data only. Never dispatch arbitrary
 # attributes, filesystem helpers, or client-provided callables on the host.
@@ -30,6 +30,8 @@ class Handler(socketserver.BaseRequestHandler):
                 reply = True, self.server.pool.call(config, method, args, kwargs)
             except (TimeoutError, subprocess.TimeoutExpired):
                 reply = False, 'timeout'
+            except BrokerConfigError as exc:
+                reply = False, exc.public_message
             except Exception as exc:
                 # Backend messages may contain commands or credentials.
                 reply = False, type(exc).__name__
