@@ -158,7 +158,10 @@ test('an issued secret is stored, so the panel can show it again', async () => {
   assert.equal((await server.admin('mcp.status')).tokens[0].revealable, true)
   // The settings file keeps the hash; only the credentials service keeps the secret.
   assert.equal(JSON.stringify(manager.store.snapshot().mcp.tokens).includes(issued.token), false)
-  assert.equal(manager.credentials.records.get('virtuoso-bridge/mcp-token/' + issued.id).payload.token, issued.token)
+  // The Host refuses to load a store holding a key that is not `<scope>/<id>`.
+  const secretKey = 'virtuoso-bridge/mcp-token-' + issued.id.replace('_', '-')
+  assert.match(secretKey, /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/)
+  assert.equal(manager.credentials.records.get(secretKey).payload.token, issued.token)
 
   const shown = await server.admin('mcp.token.reveal', { id: issued.id })
   assert.equal(shown.id, issued.id)
