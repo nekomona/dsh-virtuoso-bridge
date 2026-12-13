@@ -507,3 +507,18 @@ test('vbridge_status narrows to one connection and refuses an unknown one', asyn
   assert.match(unknown.response.result.content[0].text, /unknown connection gamma/)
   server.dispose()
 })
+
+test('startup stays small and status help returns only the requested guide without runtime inspection', async () => {
+  const { server } = createFakeServer()
+  const init = await initialize(server)
+  const prompt = init.response.result.instructions
+  assert.ok(prompt.length <= 400)
+  assert.match(prompt, /Analog integrated circuit.*Virtuoso.*Spectre/)
+  assert.doesNotMatch(prompt, /intended idle CIW/)
+  const reply = await call(server, init.session, 2, 'vbridge_status', { help: 'connection' })
+  const data = reply.response.result.structuredContent
+  assert.match(data.guide, /intended idle CIW/)
+  assert.equal(data.state, undefined)
+  assert.equal(data.topic, 'connection')
+  assert.ok(data.access)
+})

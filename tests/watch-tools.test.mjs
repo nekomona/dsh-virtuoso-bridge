@@ -127,6 +127,7 @@ async function createHarness({ connections = [ALPHA], defaultConnection = '', pr
     watcher: manager.watcher,
     probes,
     runs,
+    registrations,
     promptSections,
     workspace,
     async call(name, args = {}, exec = EXEC) {
@@ -479,6 +480,8 @@ test('the prompt routes analog work to the bridge skill', async () => {
   const h = await createHarness()
   try {
     const section = h.promptSections.find((item) => item.name === 'virtuoso-bridge')
+    assert.ok(section.text.length <= 300)
+    assert.ok(h.registrations.reduce((sum, tool) => sum + tool.description.length, 0) <= 1500)
     assert.match(section.text, /analog integrated circuit.*Virtuoso.*Spectre.*virtuoso-bridge skill/)
   } finally {
     await h.dispose()
