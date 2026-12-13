@@ -1,0 +1,4 @@
+interface:
+  display_name: "仿真预览与执行控制"
+  short_description: "确认仿真范围、case、服务器资源和精度，并安排长仿真结束后恢复当前会话"
+  default_prompt: "使用 $simulation-preview 准备本次仿真预览，核对资源、case、验证目标和后台恢复方式，等我确认后执行。"

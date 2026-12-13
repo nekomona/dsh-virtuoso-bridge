@@ -141,6 +141,56 @@ test('the dashboard cancels, cleans and sweeps watch tasks', async () => {
   }
 })
 
+test('bulk history cleanup is scoped, unbounded by the dashboard and preserves outstanding briefs', async () => {
+  const host = await createHost()
+  try {
+    const manager = await host.start()
+    const { ledger } = manager.requireWatcher()
+    const connection = host.alpha.id
+    const submit = (id = connection) => ledger.submit(id, {
+      kind: 'wait_for_resource', pollIntervalMs: HOUR, nextSampleAt: Date.now() + HOUR, request: { predicate: PREDICATE },
+    })
+    const other = await submit(host.beta.id)
+    await ledger.cancel(host.beta.id, other.id)
+    const active = await submit()
+    const createBrief = async () => {
+      const task = await submit()
+      const brief = await ledger.createBrief(connection, { taskId: task.id, criterion: 'resource-met', body: 'ready' })
+      await ledger.recordDelivery(connection, { briefId: brief.id, channel: 'dsh.followup', target: 'sess_1', outcome: 'ok' })
+      return brief
+    }
+    const delivered = await createBrief()
+    const [done] = await ledger.claim(connection)
+    await ledger.ack(connection, done)
+    const leased = await createBrief()
+    const [claim] = await ledger.claim(connection)
+    const pending = await createBrief()
+    const states = ['cancelled', 'stale', 'error', 'undelivered']
+    for (let i = 0; i < 24; i++) {
+      const task = await submit()
+      await ledger.patch(connection, task.id, { state: states[i % states.length] })
+    }
+    await assert.rejects(manager.performAction('task.cleanHistory', {}), /connection is required/)
+    await assert.rejects(manager.performAction('task.cleanHistory', { connection: 'missing' }), /unknown connection/)
+    const result = await manager.performAction('task.cleanHistory', { connection })
+    assert.deepEqual(result, { ok: true, connectionId: connection, removed: 25 })
+    const doc = await ledger.snapshot(connection)
+    assert.deepEqual(doc.tasks.map(task => task.id), [active.id, leased.taskId, pending.taskId])
+    assert.deepEqual(doc.briefs.map(brief => brief.state), ['leased', 'pending'])
+    assert.deepEqual(doc.deliveries.map(row => row.briefId), [leased.id, pending.id])
+    assert.ok(!manager.getState().tasks.some(row => row.id === delivered.taskId))
+    assert.equal((await ledger.get(host.beta.id, other.id)).state, 'cancelled')
+    assert.equal((await manager.performAction('task.cleanHistory', { connection })).removed, 0)
+    assert.ok((await ledger.ack(connection, claim)).ok)
+    const orphan = await submit('conn_deleted')
+    await ledger.cancel('conn_deleted', orphan.id)
+    assert.equal((await manager.performAction('task.cleanHistory', { connection: 'conn_deleted' })).removed, 1)
+    assert.deepEqual(await ledger.list('conn_deleted'), [])
+  } finally {
+    await host.dispose()
+  }
+})
+
 test('a host restart reloads the persisted ledger into the state payload', async () => {
   const host = await createHost()
   try {

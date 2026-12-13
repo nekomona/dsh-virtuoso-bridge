@@ -88,9 +88,6 @@ window.__ModuleLoader__.load({
       'mcp.disabled': 'Disabled',
       'mcp.enable': 'Enable',
       'mcp.disable': 'Disable',
-      'mcp.defaultProfile': 'Default tool profile',
-      'mcp.defaultScope': 'Default authorization scope',
-      'mcp.defaultsHint': 'A newly issued token inherits this profile and scope; every token then carries its own.',
       'mcp.profile.readonly': 'Read-only',
       'mcp.profile.core': 'Core',
       'mcp.profile.extended': 'Extended',
@@ -382,6 +379,32 @@ window.__ModuleLoader__.load({
       'settings.diagnosticsFail': 'Some checks failed; see details in the tool result.',
       'section.tasks': 'Task queue',
       'tasks.empty': 'No watch tasks yet.',
+      'tasks.history': 'History',
+      'tasks.percent': 'Simulation progress',
+      'tasks.eta': 'est:',
+      'tasks.length': 'Estimated duration',
+      'tasks.runs': 'Runs',
+      'tasks.finalizing': 'Finalizing',
+      'tasks.running': 'Running',
+      'tasks.finished': 'Finished',
+      'tasks.failed': 'Failed',
+      'tasks.hour': 'h',
+      'tasks.minute': 'm',
+      'tasks.second': 's',
+      'mcp.wakeMethod': 'Wake up method',
+      'mcp.only': 'MCP Only',
+      'mcp.codexPath': 'Absolute path to the native Codex executable',
+      'mcp.codexThread': 'Destination thread UUID',
+      'mcp.codexResume': 'Request thread resume after queueing',
+      'mcp.codexHint': 'Use a trusted executable and the exact destination thread. Resume may start a model turn.',
+      'mcp.codexInvalid': 'Not saved. Previous wake settings remain active. Enter an absolute path ending in codex or codex.exe and a hyphenated thread UUID.',
+      'tasks.elapsed': 'Elapsed',
+      'mcp.codexDraft': 'Not saved. Press Enter or leave these fields to save. Esc discards edits.',
+      'tasks.session': 'Session',
+      'tasks.key': 'MCP key',
+      'tasks.unknownSource': 'Unknown source',
+      'tasks.cleanHistory': 'Clear completed history',
+      'tasks.confirmHistory': 'Delete all completed logs for this connection? Active watchers and pending acknowledgments will be kept.',
       'tasks.unknownConnection': 'Unknown connection',
       'tasks.kind.resource': 'server resource',
       'tasks.kind.simulation': 'simulation',
@@ -394,7 +417,7 @@ window.__ModuleLoader__.load({
       'tasks.state.cancelled': 'cancelled',
       'tasks.next': 'next sample',
       'tasks.progress': 'consecutive',
-      'tasks.lastSample': 'last sample',
+      'tasks.lastSample': 'Latest sample',
       'tasks.noSample': 'no sample yet',
       'tasks.brief': 'brief',
       'tasks.brief.none': 'none yet',
@@ -480,9 +503,6 @@ window.__ModuleLoader__.load({
       'mcp.disabled': '未启用',
       'mcp.enable': '启用',
       'mcp.disable': '禁用',
-      'mcp.defaultProfile': '默认工具集',
-      'mcp.defaultScope': '默认授权范围',
-      'mcp.defaultsHint': '新签发的令牌继承此工具集与授权范围；每个令牌随后各自独立。',
       'mcp.profile.readonly': '只读',
       'mcp.profile.core': '核心',
       'mcp.profile.extended': '扩展',
@@ -774,6 +794,32 @@ window.__ModuleLoader__.load({
       'settings.diagnosticsFail': '部分检查失败；详见工具返回结果。',
       'section.tasks': '任务队列',
       'tasks.empty': '暂无监视任务。',
+      'tasks.history': '历史记录',
+      'tasks.percent': '仿真进度',
+      'tasks.eta': '剩:',
+      'tasks.length': '预计总时长',
+      'tasks.runs': '运行明细',
+      'tasks.finalizing': '正在收尾',
+      'tasks.running': '运行中',
+      'tasks.finished': '已完成',
+      'tasks.failed': '失败',
+      'tasks.hour': '小时',
+      'tasks.minute': '分',
+      'tasks.second': '秒',
+      'mcp.wakeMethod': '唤醒方式',
+      'mcp.only': '仅 MCP',
+      'mcp.codexPath': 'Codex 原生可执行文件绝对路径',
+      'mcp.codexThread': '目标会话 UUID',
+      'mcp.codexResume': '入队后请求恢复会话',
+      'mcp.codexHint': '请使用可信的可执行文件并指定准确的目标会话。恢复会话可能触发模型调用。',
+      'mcp.codexInvalid': '尚未保存，原唤醒设置仍然有效。请输入以 codex 或 codex.exe 结尾的绝对路径和包含连字符的会话 UUID。',
+      'tasks.elapsed': '已用时间',
+      'mcp.codexDraft': '尚未保存。按回车或离开这些字段即可保存，按 Esc 放弃修改。',
+      'tasks.session': '会话',
+      'tasks.key': 'MCP 密钥',
+      'tasks.unknownSource': '未知来源',
+      'tasks.cleanHistory': '清空已结束的历史记录',
+      'tasks.confirmHistory': '清空此连接下所有已结束的记录？运行中和等待确认的任务将保留。',
       'tasks.unknownConnection': '未知连接',
       'tasks.kind.resource': '服务器资源',
       'tasks.kind.simulation': '仿真',
@@ -981,7 +1027,8 @@ window.__ModuleLoader__.load({
 .vb-settings>.vb-order-watcher{order:5}
 .vb-settings>.vb-order-mcp{order:6}
 .vb-settings>.vb-order-activity{order:7}
-.vb-token-grid{display:grid;grid-template-columns:minmax(96px,1.3fr) minmax(92px,1fr) minmax(92px,1fr) minmax(150px,1.6fr) auto auto auto;gap:6px 8px;align-items:center;min-width:0;overflow-x:auto}
+.vb-token-grid{display:grid;grid-template-columns:minmax(96px,1.3fr) minmax(92px,1fr) minmax(92px,1fr) minmax(116px,1fr) minmax(150px,1.6fr) auto auto auto;gap:6px 8px;align-items:center;min-width:0;overflow-x:auto}
+.vb-token-wake{display:contents}
 .vb-token-grid .vb-input{min-height:26px;padding:3px 6px}
 .vb-token-name{display:flex;align-items:center;gap:6px;min-width:0}
 .vb-token-name .vb-token-edit{opacity:0;transition:opacity var(--vb-dur) var(--vb-ease)}
@@ -1053,6 +1100,19 @@ window.__ModuleLoader__.load({
 .vb-conflict .vb-strong{color:var(--dsw-alias-state-error-primary)}
 .vb-agent-list{display:flex;flex-direction:column}
 .vb-task-list{gap:10px}
+.vb-task,.vb-task-meter{container-type:inline-size}
+.vb-clock{display:grid;grid-template-columns:auto 1fr auto 1fr auto;align-items:center;gap:3px;white-space:nowrap;font:11px/1.5 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.vb-clock time:last-child{text-align:right}
+@container (max-width: 390px){.vb-clock time span{display:block}}
+@container (max-width: 280px){.vb-clock{font-size:10px;gap:1px}}
+.vb-clock i{border-top:1px dashed var(--dsw-alias-border-l1)}
+.vb-clock b{display:inline-block;min-width:6ch;text-align:center;font-weight:inherit}
+.vb-task-session{margin-left:auto;min-width:0;max-width:100%;flex:0 1 auto;cursor:pointer;color:inherit;font:inherit;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);border-radius:999px;padding:3px 9px}
+.vb-task-session:hover{border-color:var(--dsw-alias-brand-primary)}
+.vb-task-next{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vb-btn.vb-trash{padding:4px 6px;line-height:0}
+.vb-task-meter{min-width:0;font-variant-numeric:tabular-nums}
+.vb-task-meter progress{display:block;width:100%;height:8px;margin:3px 0;accent-color:var(--dsw-alias-brand-primary)}
 .vb-task{display:flex;flex-direction:column;gap:4px;min-width:0}
 .vb-task-brief{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow:auto;max-height:240px}
 .vb-storage-link{color:var(--dsw-alias-brand-primary);font-size:12px;text-decoration:none;cursor:pointer}
@@ -1740,7 +1800,7 @@ window.__ModuleLoader__.load({
               h('span', { className: 'vb-section-title' }, props.title),
               props.count !== undefined ? h('span', { className: 'vb-count' }, String(props.count)) : null,
             ),
-            open && props.actions ? props.actions : null,
+            (open || props.alwaysShowActions) && props.actions ? props.actions : null,
           ),
           open ? h('div', { className: 'vb-section-body' }, props.children) : null,
         )
@@ -2788,13 +2848,116 @@ window.__ModuleLoader__.load({
         cancelled: 'stopped',
       }
 
+      function taskSource(origin) {
+        if (origin?.kind === 'dsh') return label('tasks.session') + ': ' + (origin.sessionId || '—')
+        if (origin?.kind === 'mcp') return label('tasks.key') + ': ' + (origin.keyName || origin.keyId || '—')
+        return label('tasks.unknownSource')
+      }
+
+      function etaDuration(seconds) {
+        const total = Math.ceil(seconds)
+        const hours = Math.floor(total / 3600)
+        const minutes = Math.floor(total / 60) % 60
+        return [
+          hours && hours + label('tasks.hour'),
+          minutes && minutes + label('tasks.minute'),
+          !hours && (total % 60 || !minutes) && total % 60 + label('tasks.second'),
+        ].filter(Boolean).join(' ')
+      }
+
+      function clockDuration(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '--:--'
+        return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60].map(v => String(v).padStart(2, '0')).join(':')
+      }
+
+      function TaskClock({ task, sample = {}, watching, now }) {
+        const at = task.lastSample?.at || now
+        const stop = sample.endedAt || (!watching && (task.lastSample?.endedAt || task.lastSample?.at || task.updatedAt)) || undefined
+        const actual = Number.isFinite(sample.runtimeSeconds) ? sample.runtimeSeconds : undefined
+        const start = sample.startedAt || (stop && actual != null ? stop - actual * 1000 : task.createdAt)
+        const elapsed = actual ?? (((watching ? now : stop) - start) / 1000)
+        const p = sample.progress
+        let finish
+        if (watching && p !== 100 && sample.phase !== 'finalizing') {
+          if (Number.isFinite(sample.etaSeconds) && sample.etaSeconds >= 0) finish = at + sample.etaSeconds * 1000
+          else if (Number.isFinite(p) && p > 0 && p < 100 && start && at > start) finish = start + (at - start) * 100 / p
+          if (finish > 8.64e15 || finish < now) finish = undefined
+        }
+        const end = watching ? finish : stop
+        const stamp = ms => ms ? new Date(ms).toLocaleString() : '--:--'
+        const time = ms => {
+          const date = ms && new Date(ms)
+          const pad = n => String(n).padStart(2, '0')
+          const day = date ? [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-') : '----‑--‑--'
+          return h('time', null, h('span', null, day), ' ', date ? date.toTimeString().slice(0, 5) : '--:--')
+        }
+        const title = [
+          stamp(start),
+          Number.isFinite(elapsed) && elapsed >= 0 ? label('tasks.elapsed') + ': ' + Number(elapsed.toFixed(3)) + label('tasks.second') : '',
+          finish && start && finish >= start ? label('tasks.length') + ': ' + etaDuration((finish - start) / 1000) : '',
+          stamp(end),
+        ].filter(Boolean).join(' · ')
+        return h('div', { className: 'vb-clock vb-muted', title, 'aria-label': title },
+          time(start), h('i', null),
+          h('span', null, h('b', null, clockDuration(elapsed)),
+            watching ? ' / ' + label('tasks.eta') : null,
+            watching ? h('b', null, clockDuration(Math.max(0, Math.ceil((finish - now) / 60000) * 60))) : null),
+          h('i', null), time(end),
+        )
+      }
+
+      function TrashButton({ title, disabled, onClick }) {
+        return h('button', { type: 'button', className: 'vb-btn vb-trash', title, 'aria-label': title, disabled, onClick },
+          h('svg', { width: 15, height: 15, viewBox: '0 0 24 24', stroke: 'currentColor', fill: 'none', strokeWidth: 1.8, 'aria-hidden': true },
+            h('path', { d: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7' })))
+      }
+
+      function NextSample({ task }) {
+        return h('span', { className: 'vb-task-next' }, label('tasks.next') + ': ' + relativeTimeUntil(task.nextSampleAt))
+      }
+
+      function SimulationProgress({ sample, name, watching, task, now }) {
+        const { progress, phase, state } = sample
+        const measured = Number.isFinite(progress) && progress >= 0 && progress <= 100
+        const terminal = state === 'finished' || state === 'failed'
+        const finalizing = watching && !terminal && (progress === 100 || phase === 'finalizing')
+        const status = finalizing ? label('tasks.finalizing')
+          : terminal || state === 'running' ? label('tasks.' + state) : state
+        const title = name || label('tasks.percent')
+        return h('div', { className: 'vb-task-meter' },
+          h('div', { className: 'vb-row vb-wrap vb-muted' },
+            h('span', { className: 'vb-strong vb-ellipsis', title }, title),
+            measured ? h('span', null, Number(progress.toFixed(1)) + '%') : null,
+            status ? h('span', null, status) : null,
+            phase && phase !== state && !finalizing ? h('span', null, phase) : null,
+            !name && watching ? h(NextSample, { task }) : null,
+          ),
+          measured || (watching && !terminal)
+            ? h('progress', { max: 100, value: measured ? progress : undefined, 'aria-label': title })
+              : null,
+          h(TaskClock, { task, sample, watching: watching && !terminal, now }),
+        )
+      }
+
       function TaskRow(props) {
         const { task, busy, invoke } = props
         const [briefOpen, setBriefOpen] = React.useState(false)
+        const [sampleOpen, setSampleOpen] = React.useState(false)
         const terminal = TASK_TERMINAL_STATES.includes(task.state)
+        const source = taskSource(task.origin)
         const sample = task.lastSample
+        const simulation = task.kind === 'wait_for_simulation'
+        const runs = simulation && Array.isArray(sample?.runs) ? sample.runs : []
+        const watching = task.state === 'watching'
+        const [tick, setTick] = React.useState(Date.now())
+        React.useEffect(() => {
+          if (!watching) return
+          const timer = setInterval(() => setTick(Date.now()), 1000)
+          return () => clearInterval(timer)
+        }, [watching])
+        const now = Math.max(tick, sample?.at || 0)
+        const session = task.origin?.kind === 'dsh' && task.origin.sessionId
         const sampleText = sample ? (sample.ok ? sample.summary || '' : sample.error || '') : ''
-        const briefText = task.brief ? label(`tasks.briefState.${task.brief.state}`) : label('tasks.brief.none')
         return h(
           'div',
           { className: 'vb-task' },
@@ -2806,46 +2969,52 @@ window.__ModuleLoader__.load({
             h('span', { className: 'vb-chip' }, label(task.kind === 'wait_for_resource' ? 'tasks.kind.resource' : 'tasks.kind.simulation')),
             task.subInstanceId ? h('span', { className: 'vb-chip' }, task.subInstanceId) : null,
           ),
+          !session ? h('div', { className: 'vb-muted vb-ellipsis', title: source }, source) : null,
           task.condition ? h('div', { className: 'vb-muted vb-mono' }, task.condition) : null,
-          h(
-            'div',
-            { className: 'vb-row vb-wrap vb-muted' },
-            task.state === 'watching' ? h('span', null, `${label('tasks.next')}: ${relativeTimeUntil(task.nextSampleAt)}`) : null,
-            task.kind === 'wait_for_resource'
-              ? h('span', null, `${label('tasks.progress')}: ${task.consecutive}/${task.requiredConsecutive}`)
-              : null,
-            h('span', null, `${label('tasks.brief')}: ${briefText}`),
-          ),
-          h(
-            'div',
-            { className: 'vb-muted vb-ellipsis', title: sampleText },
-            sample ? `${label('tasks.lastSample')}: ${sampleText}` : label('tasks.noSample'),
-          ),
+          simulation ? h(SimulationProgress, { sample: sample?.ok === false ? {} : sample || {}, watching, task, now }) : h(TaskClock, { task, watching, now }),
+          runs.length ? h(Section, { title: label('tasks.runs'), count: runs.length, defaultOpen: false },
+            runs.map((run, index) => h(SimulationProgress, {
+              key: index, task, now, sample: run, name: run.name || '#' + (index + 1), watching,
+            })),
+          ) : null,
+          !simulation ? h('div', { className: 'vb-row vb-wrap vb-muted' },
+            h('span', null, `${label('tasks.progress')}: ${task.consecutive}/${task.requiredConsecutive}`),
+            watching ? h(NextSample, { task }) : null,
+          ) : null,
           task.staleReason ? h('div', { className: 'vb-muted' }, task.staleReason) : null,
           h(
             'div',
             { className: 'vb-actions' },
             terminal
-              ? h(
-                  Button,
-                  { disabled: Boolean(busy), onClick: () => invoke('task.clean', { connection: task.connectionId, task: task.id }) },
-                  label('tasks.clean'),
-                )
+              ? h(TrashButton, { title: label('tasks.clean'), disabled: Boolean(busy),
+                  onClick: () => invoke('task.clean', { connection: task.connectionId, task: task.id }) })
               : h(
                   Button,
                   { disabled: Boolean(busy), onClick: () => invoke('task.cancel', { connection: task.connectionId, task: task.id }) },
                   label('cancel'),
                 ),
+            sample ? h('button', { type: 'button', className: sample.ok === false ? 'vb-btn danger' : 'vb-btn', 'aria-expanded': sampleOpen,
+              onClick: () => setSampleOpen(value => !value) }, label('tasks.lastSample') + (sample.ok === false ? ': ' + label('tasks.failed') : '')) : null,
             task.brief
               ? h(Button, { onClick: () => setBriefOpen((value) => !value) }, label(briefOpen ? 'tasks.hideBrief' : 'tasks.showBrief'))
               : null,
+            session ? h('button', {
+              type: 'button', className: 'vb-task-session vb-ellipsis',
+              title: source + ' — ' + label('agents.openHint'),
+              onDoubleClick: () => props.openSession(session),
+              onKeyDown: event => { if (event.key === 'Enter') props.openSession(session) },
+            }, label('tasks.session') + ': ' + props.sessionName(session)) : null,
           ),
+          sampleOpen && sample ? h('pre', { className: 'vb-task-brief' }, sampleText || label('tasks.noSample')) : null,
           briefOpen && task.brief ? h('pre', { className: 'vb-task-brief' }, String(task.brief.body || '')) : null,
         )
       }
 
       function TaskGroup(props) {
-        const { group, busy, invoke } = props
+        const { group, busy, invoke, sessionName, openSession } = props
+        const active = group.tasks.filter(task => task.state === 'watching')
+        const history = group.tasks.filter(task => task.state !== 'watching')
+        const row = task => h(TaskRow, { key: task.id, task, busy, invoke, sessionName, openSession })
         const title = group.known ? group.label : `${label('tasks.unknownConnection')}: ${group.label}`
         return h(
           'div',
@@ -2860,7 +3029,16 @@ window.__ModuleLoader__.load({
               h('span', { className: 'vb-chip' }, String(group.tasks.length)),
             ),
           ),
-          h('div', { className: 'vb-group-body' }, group.tasks.map((task) => h(TaskRow, { key: task.id, task, busy, invoke }))),
+          h('div', { className: 'vb-group-body' }, active.map(row),
+            history.length ? h(Section, {
+              title: label('tasks.history'), count: history.length, defaultOpen: false, alwaysShowActions: true,
+              actions: h(TrashButton, { title: label('tasks.cleanHistory'),
+                disabled: Boolean(busy) || !history.some(task => TASK_TERMINAL_STATES.includes(task.state) && !['pending', 'leased'].includes(task.brief?.state)),
+                onClick: () => {
+                  if (window.confirm(title + '\n' + label('tasks.confirmHistory'))) invoke('task.cleanHistory', { connection: group.key })
+                } }),
+            }, history.map(row)) : null,
+          ),
         )
       }
 
@@ -2883,6 +3061,8 @@ window.__ModuleLoader__.load({
         const runtimes = state.runtimes || []
         const actions = state.actions || []
         const tasks = state.tasks || []
+        // A satisfied task no longer samples even when its brief awaits acknowledgement.
+        const taskGroups = groupTasks(tasks, connections)
         const agents = state.agents || []
         const caches = state.caches || []
         const setup = state.setup || {}
@@ -3042,16 +3222,16 @@ window.__ModuleLoader__.load({
             connections.length
               ? groupConnections(connections).map((group) =>
                   h(
-                    'div',
-                    { className: 'vb-server-group', key: group.key },
-                    h(ServerGroupHeader, {
+                    ServerGroup,
+                    {
+                      key: group.key,
                       group,
                       busy,
                       scanning: serverScanBusy === group.key,
                       runtimes,
                       onScan: () => scanServer(group),
                       onNew: () => requestNewConnection(draftFromServer(group, connections)),
-                    }),
+                    },
                     h(
                       'div',
                       { className: 'vb-group-body' },
@@ -3134,7 +3314,7 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { className: 'vb-card vb-task-list' },
-                  groupTasks(tasks, connections).map((group) => h(TaskGroup, { key: group.key, group, busy, invoke })),
+                  taskGroups.map(group => h(TaskGroup, { key: group.key, group, busy, invoke, sessionName, openSession })),
                 )
               : h('div', { className: 'vb-card flat vb-muted' }, label('tasks.empty')),
           ),
@@ -3208,6 +3388,55 @@ window.__ModuleLoader__.load({
             { type: 'button', className: 'vb-btn vb-token-edit', title: label('mcp.edit'), onClick: () => setEditing(true) },
             label('mcp.edit'),
           ),
+        )
+      }
+
+      function CodexSettings({ issued, busy, configure, children }) {
+        const [draft, setDraft] = React.useState(null)
+        const current = issued.codex || { enabled: false }
+        const binding = draft || current
+        const update = (patch) => setDraft((value) => ({ ...(value || current), ...patch }))
+        const executable = binding.executable?.trim() || ''
+        const threadId = binding.threadId?.trim() || ''
+        const validPath = /^\/(?:.*\/)?codex$/.test(executable) || /^[a-z]:[\\/](?:.*[\\/])?codex\.exe$/i.test(executable)
+        const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(threadId)
+        const invalid = binding.enabled && (!validPath || !validId)
+        const disabled = Boolean(busy)
+        const save = async (codex) => {
+          if (disabled || (codex.enabled && invalid)) return
+          const result = await configure(issued.id, { codex })
+          if (result !== undefined) setDraft(null)
+        }
+        const commit = () => draft && save({ enabled: true, executable, threadId, resume: Boolean(binding.resume) })
+        return h('div', {
+          className: 'vb-token-wake',
+          onBlur: event => { if (!event.currentTarget.contains(event.relatedTarget)) return commit() },
+          onKeyDown: event => {
+            if (event.key === 'Escape') setDraft(null)
+            if (event.key === 'Enter' && !event.nativeEvent?.isComposing && event.target.tagName === 'INPUT') {
+              event.preventDefault()
+              return commit()
+            }
+          },
+        },
+          h('select', { className: 'vb-input', 'aria-label': label('mcp.wakeMethod') + ': ' + (issued.name || issued.id), disabled,
+              value: binding.enabled ? 'codex' : 'mcp',
+              onChange: event => {
+                if (event.target.value === 'codex') return update({ enabled: true })
+                if (current.enabled) return save({ enabled: false })
+                setDraft(null)
+              },
+            }, h('option', { value: 'mcp' }, label('mcp.only')), h('option', { value: 'codex' }, '+ Codex')),
+          children,
+          binding.enabled ? h('div', { className: 'vb-token-activity vb-token-activity-body vb-grid one' },
+              h('div', { className: 'vb-muted' }, label('mcp.codexHint')),
+              h(TextField, { label: label('mcp.codexPath'), disabled, value: binding.executable || '', spellCheck: false,
+                onChange: (event) => update({ executable: event.target.value }) }),
+              h(TextField, { label: label('mcp.codexThread'), disabled, value: binding.threadId || '', spellCheck: false,
+                onChange: (event) => update({ threadId: event.target.value }) }),
+              h(CheckField, { checked: Boolean(binding.resume), disabled, onChange: (event) => update({ resume: event.target.checked }) }, label('mcp.codexResume')),
+              draft ? h('div', { className: 'vb-muted' }, label(invalid ? 'mcp.codexInvalid' : 'mcp.codexDraft')) : null,
+          ) : null,
         )
       }
 
@@ -3304,20 +3533,28 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function ServerGroup(props) {
+        const [open, setOpen] = React.useState(true)
+        return h('div', { className: 'vb-server-group' },
+          h(ServerGroupHeader, { ...props, open, toggle: () => setOpen(value => !value),
+            onScan: () => { setOpen(true); props.onScan() } }),
+          open ? props.children : null,
+        )
+      }
+
       function ServerGroupHeader(props) {
         const { group, busy, scanning, onScan, onNew, runtimes } = props
-        const active = new Set(['running', 'waiting', 'starting', 'connecting'])
         const running = (runtimes || []).filter(
-          (runtime) => active.has(runtime.state) && group.connections.some((connection) => connection.id === runtime.connectionId),
+          (runtime) => runtime.state === 'running' && group.connections.some((connection) => connection.id === runtime.connectionId),
         ).length
         const auto = group.connections.some((connection) => connection.autoSessions || (connection.subInstances ?? []).length)
         return h(
           'div',
           { className: 'vb-server-head' },
           h(
-            'div',
-            { className: 'vb-row vb-grow vb-wrap' },
-            h('span', { className: 'vb-server-glyph', 'aria-hidden': true }, '⌁'),
+            'button',
+            { type: 'button', className: 'vb-section-fold vb-wrap', 'aria-expanded': props.open, onClick: props.toggle },
+            h('span', { className: 'vb-chevron', 'aria-hidden': true }),
             h('span', { className: 'vb-strong vb-mono vb-ellipsis', title: group.label }, group.label),
             h('span', { className: 'vb-chip' }, `${group.connections.length} ${label('conn.serverConnections')}`),
             running ? h('span', { className: 'vb-chip ok' }, `${running} ${label('state.running')}`) : null,
@@ -3668,7 +3905,7 @@ window.__ModuleLoader__.load({
           const result = await invoke('mcp.token.create', {})
           if (result?.token) setMcpSecrets((current) => ({ ...current, [result.id]: result.token }))
         }
-        const configureMcpToken = async (id, patch) => { await invoke('mcp.token.configure', { id, ...patch }) }
+        const configureMcpToken = (id, patch) => invoke('mcp.token.configure', { id, ...patch })
         const forgetMcpSecret = (id) => {
           setMcpSecrets((current) => { const next = { ...current }; delete next[id]; return next })
           setMcpUnstored((current) => { const next = { ...current }; delete next[id]; return next })
@@ -4263,16 +4500,16 @@ window.__ModuleLoader__.load({
             connections.length
               ? groupConnections(connections).map((group) =>
                   h(
-                    'div',
-                    { className: 'vb-server-group', key: group.key },
-                    h(ServerGroupHeader, {
+                    ServerGroup,
+                    {
+                      key: group.key,
                       group,
                       busy,
                       scanning: serverScanBusy === group.key,
                       runtimes: state.runtimes || [],
                       onScan: () => scanServer(group),
                       onNew: () => beginNewOnServer(group),
-                    }),
+                    },
                     h(
                       'div',
                       { className: 'vb-group-body' },
@@ -4644,6 +4881,8 @@ window.__ModuleLoader__.load({
                   mcp.tokenSet
                     ? h('span', { className: 'vb-chip' }, label('mcp.tokenSet'))
                     : h('span', { className: 'vb-chip' }, label('mcp.noToken')),
+                  mcp.enabled ? h('span', { className: 'vb-mono vb-muted vb-ellipsis', style: { marginLeft: 'auto' },
+                    title: label('mcp.endpoint') + ': ' + (mcp.endpoint || '—') }, mcp.endpoint || '—') : null,
                 ),
                 h(
                   Button,
@@ -4651,41 +4890,6 @@ window.__ModuleLoader__.load({
                   mcp.enabled ? label('mcp.disable') : label('mcp.enable'),
                 ),
               ),
-              mcp.enabled
-                ? h(
-                    'div',
-                    { className: 'vb-field' },
-                    h(
-                      'div',
-                      { className: 'vb-row vb-gap6 vb-wrap' },
-                      h(
-                        SelectField,
-                        {
-                          label: label('mcp.defaultProfile'),
-                          value: mcp.profile || 'core',
-                          disabled: Boolean(busy),
-                          onChange: (event) => setMcp({ profile: event.target.value }),
-                        },
-                        ['readonly', 'core', 'extended'].map((value) =>
-                          h('option', { value, key: value }, label('mcp.profile.' + value)),
-                        ),
-                      ),
-                      h(
-                        SelectField,
-                        {
-                          label: label('mcp.defaultScope'),
-                          value: mcp.scope || 'readOnly',
-                          disabled: Boolean(busy),
-                          onChange: (event) => setMcp({ scope: event.target.value }),
-                        },
-                        ['readOnly', 'standard', 'admin'].map((value) =>
-                          h('option', { value, key: value }, label('mcp.scope.' + value)),
-                        ),
-                      ),
-                    ),
-                    h('div', { className: 'vb-muted' }, label('mcp.defaultsHint')),
-                  )
-                : null,
               mcp.enabled
                 ? h(
                     'div',
@@ -4705,12 +4909,6 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'vb-field' },
-                h('div', { className: 'vb-label' }, label('mcp.endpoint')),
-                h('div', { className: 'vb-mono vb-muted vb-ellipsis', title: mcp.endpoint || '' }, mcp.endpoint || '—'),
-              ),
-              h(
-                'div',
-                { className: 'vb-field' },
                 h(
                   'div',
                   { className: 'vb-row vb-between vb-wrap' },
@@ -4725,6 +4923,7 @@ window.__ModuleLoader__.load({
                       h('span', { className: 'vb-label' }, label('mcp.tokenName')),
                       h('span', { className: 'vb-label' }, label('mcp.tokenToolset')),
                       h('span', { className: 'vb-label' }, label('mcp.tokenAccess')),
+                      h('span', { className: 'vb-label' }, label('mcp.wakeMethod')),
                       h('span', { className: 'vb-label' }, label('mcp.tokenColumn')),
                       h('span', { className: 'vb-label', 'aria-hidden': true }),
                       h('span', { className: 'vb-label', 'aria-hidden': true }),
@@ -4770,6 +4969,7 @@ window.__ModuleLoader__.load({
                               h('option', { value, key: value }, label('mcp.scope.' + value)),
                             ),
                           ),
+                          h(CodexSettings, { key: issued.id + ':codex', issued, busy, configure: configureMcpToken },
                           h(
                             'div',
                             { className: 'vb-token-secret', key: issued.id + ':token' },
@@ -4824,6 +5024,7 @@ window.__ModuleLoader__.load({
                               onClick: () => revokeMcpToken(issued.id),
                             },
                             label('mcp.invalidate'),
+                          ),
                           ),
                           issued.sessions?.length
                             ? h(TokenActivities, {

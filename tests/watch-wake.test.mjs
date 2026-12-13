@@ -3,7 +3,6 @@ import test from 'node:test'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createSessionWaker, RESUME_INSTRUCTION, WAKE_CHANNEL, WAKE_SOURCE_KIND, wakeText } from '../lib/watch/wake.js'
 import { createTaskWatcher } from '../lib/watch/index.js'
 import { createLedgerHarness, createTimerSink } from './watch-fixtures.mjs'
@@ -327,16 +326,13 @@ test('a brief that is not pending, or a watch another channel submitted, is left
   }
 })
 
-test('the wake runs without an initiating agent and no DSH package loads at module load', async () => {
-  const source = await fsp.readFile(fileURLToPath(new URL('../lib/watch/wake.js', import.meta.url)), 'utf8')
-  assert.equal(/^\s*import\s[^\n]*['"]@deepseek-ai/m.test(source), false, 'no static DSH import')
-  assert.match(source, /await import\('@deepseek-ai\/dsh-llm'\)/, 'the message factory is imported lazily')
-
+test('standalone wake queues an immutable DSH message without an initiator', async () => {
+  const messages = []
   let wrapped = 0
   const h = await createHarness({
     ctx: ctxOf({
       agents: {
-        get: () => createAgent(),
+        get: () => createAgent({ followup: message => messages.push(message) }),
         withoutInitiator(op) {
           wrapped += 1
           return op()
@@ -346,10 +342,16 @@ test('the wake runs without an initiating agent and no DSH package loads at modu
     }),
   })
   try {
-    // No injected factory: the lazy import runs and fails in this checkout.
     const result = await h.deliver()
     assert.equal(wrapped, 1, 'the delivery ran inside the without-initiator wrapper')
-    assert.equal(typeof result.delivered, 'boolean')
+    assert.equal(result.delivered, true)
+    assert.equal(messages.length, 1)
+    const [message] = messages
+    assert.match(message.id, /^[a-f0-9-]{36}$/)
+    assert.equal(message.role, 'user')
+    assert.deepEqual(message.source, { kind: WAKE_SOURCE_KIND })
+    assert.deepEqual(message.content, [{ type: 'text', text: wakeText(h.brief) }])
+    for (const part of [message, message.source, message.content, message.content[0]]) assert.ok(Object.isFrozen(part))
     const [delivery] = await h.deliveries()
     assert.equal(delivery.channel, WAKE_CHANNEL)
     assert.equal((await h.briefState()).state, 'pending')
@@ -398,7 +400,6 @@ test('the watcher wakes the submitting session when a sample produces a brief', 
     ctx: manager.ctx,
     ledger: watcher.ledger,
     log: () => {},
-    loadMessageFactory: createMessageFactory(),
   })
   try {
     await watcher.start()

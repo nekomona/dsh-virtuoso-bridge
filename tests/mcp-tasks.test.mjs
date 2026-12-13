@@ -146,6 +146,42 @@ test('a session is refused the tools of another delivery method', async () => {
   }
 })
 
+test('newer history cannot displace active watches at the dashboard limit', async () => {
+  const h = await createHarness({ checker: () => FINISHED })
+  try {
+    const active = await h.watcher.submit({ kind: 'wait_for_resource',
+      request: { predicate: { metric: 'load1', op: '<', value: 1 } } })
+    for (let i = 0; i < 21; i++) {
+      await h.watcher.submit({ kind: 'wait_for_simulation', request: { code: 'print(1)' } })
+    }
+    const rows = h.watcher.stateTasks({ includeOrigin: true })
+    assert.equal(rows.length, 20)
+    assert.equal(rows[0].id, active.task.id)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('dashboard distinguishes DSH sessions and MCP keys without exposing transport sessions', async () => {
+  const h = await createHarness({ checker: () => FINISHED })
+  try {
+    const { session } = await initialize(h.server)
+    session.tokenId = 'tok_1234567890abcdef'
+    session.agentId = 'lab_team_' + session.id
+    const result = await h.call(session, 'vbridge_task_submit', { kind: 'wait_for_simulation', code: 'print(1)' })
+    const mcp = result.result.structuredContent.task
+    const dsh = await h.watcher.submit({ kind: 'wait_for_simulation', request: { code: 'print(1)' },
+      origin: { kind: 'dsh', sessionId: 'session-example', agentId: 'private' } })
+    const rows = h.watcher.stateTasks({ includeOrigin: true })
+    assert.deepEqual(rows.find(row => row.id === mcp.id).origin,
+      { kind: 'mcp', keyName: 'lab_team', keyId: session.tokenId, client: 'test-client' })
+    assert.deepEqual(rows.find(row => row.id === dsh.task.id).origin, { kind: 'dsh', sessionId: 'session-example' })
+    assert.ok(h.watcher.stateTasks().every(row => !('origin' in row)))
+  } finally {
+    await h.dispose()
+  }
+})
+
 test('a brief is claimed once and only its own lease acks it', async () => {
   const h = await createHarness({ checker: () => FINISHED, delivery: 'pull' })
   try {

@@ -22,6 +22,20 @@ function harness(mode = 'workspace-write') {
 const request = { connection: 'lab', code: 'result = 1', sandbox_permissions: 'danger-full-access', justification: 'Read simulation results.' }
 
 for (const action of ['run', 'watch']) {
+  test(action + ' keeps long Python source out of approval titles and audit metadata', async () => {
+    const h = harness()
+    const code = 'print("source marker")\n'.repeat(500)
+    const target = action === 'watch' ? { subInstance: 'design-a' } : { connection: undefined, runtime: 'rt_lab' }
+    await h[action]({ ...request, ...target, code, justification: 'Inspect results. '.repeat(50) + '\n' + code })
+    const [ask] = h.asks
+    for (const title of [ask.reason, ask.displayReason.en, ask.displayReason.zh]) {
+      assert.doesNotMatch(title, /source marker|Python source|[\r\n]/)
+      assert.ok(title.length < 300)
+      assert.ok(title.includes(action === 'watch' ? 'design-a' : 'rt_lab'))
+    }
+    assert.equal(h.calls.length, 0)
+  })
+
   test(action + ' requires a fresh and explicit one-time approval', async () => {
     const h = harness()
     for (const answer of ['rejected', 'cancelled', 'unavailable', undefined]) {
@@ -38,9 +52,13 @@ for (const action of ['run', 'watch']) {
     const ask = h.asks.at(-1)
     assert.equal(ask.signal, h.exec.signal)
     assert.equal(ask.callId, 'nested')
-    assert.match(ask.reason, /OUTSIDE.*lab/)
-    assert.match(ask.reason, /result = 1/)
-    if (action === 'watch') assert.match(ask.reason, /repeatedly/)
+    assert.equal(ask.reason, ask.displayReason.en)
+    assert.match(ask.reason, /lab.*Full access outside the sandbox.*credentials.*remote execution/)
+    for (const title of [ask.displayReason.en, ask.displayReason.zh]) {
+      assert.ok(title.includes(request.justification))
+      assert.ok(!title.includes(request.code))
+    }
+    if (action === 'watch') assert.match(ask.reason, /recurring.*after restart/)
     else assert.equal(h.calls[0].singleUse, true)
     h.services.answer = 'rejected'
     await h[action](request)

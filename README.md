@@ -36,7 +36,7 @@ is left to the user:
   Python checker for a running simulation) instead of polling in a loop. The plugin
   samples on its own timer, keeps the task across Host restarts, shows the queue in
   the **Task queue** section, and wakes the submitting session with a brief when the
-  criterion is met.
+  criterion is met. The queue keeps active watches above collapsed history and shows the source and creation date. See [Spectre progress, ETA and optional MCP Codex wake](docs/spectre-and-codex.md).
 * **MCP endpoint** — the same managed runtime as a local Streamable HTTP MCP
   server for other agents. Every access token carries its own name, tool
   profile and authorization scope, the watch tasks are exposed as

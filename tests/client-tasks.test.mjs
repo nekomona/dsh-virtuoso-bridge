@@ -28,6 +28,7 @@ const CONNECTION_B = { ...CONNECTION_A, id: 'conn_b', name: 'beta', remoteWorkDi
 const WATCHING = {
   connectionId: 'conn_a',
   id: 'task_watch',
+  origin: { kind: 'dsh', sessionId: 'session-123' },
   kind: 'wait_for_resource',
   state: 'watching',
   label: 'quiet server',
@@ -46,6 +47,7 @@ const WATCHING = {
 const SATISFIED = {
   connectionId: 'conn_b',
   id: 'task_brief',
+  origin: { kind: 'mcp', keyName: 'reviewer', keyId: 'key_123' },
   kind: 'wait_for_simulation',
   state: 'satisfied',
   label: 'corner sweep',
@@ -110,18 +112,25 @@ function createDocumentStub() {
  */
 function createRenderer() {
   const stores = new Map()
+  const sectionDefaults = new Map()
   const cleanups = []
   let currentKey = ''
+  let hook = 0
   const react = {
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     Fragment: Symbol('Fragment'),
     useState(initial) {
-      const key = currentKey
+      const key = currentKey + ':' + hook++
       if (!stores.has(key)) stores.set(key, typeof initial === 'function' ? initial() : initial)
       const set = (next) => stores.set(key, typeof next === 'function' ? next(stores.get(key)) : next)
       return [stores.get(key), set]
     },
-    useEffect(effect) {
+    useEffect(effect, deps) {
+      // Section syncs its initial state only when defaultOpen changes.
+      if (currentKey.endsWith(':Section') && deps?.length === 1) {
+        if (sectionDefaults.has(currentKey) && sectionDefaults.get(currentKey) === deps[0]) return
+        sectionDefaults.set(currentKey, deps[0])
+      }
       const cleanup = effect()
       if (typeof cleanup === 'function') cleanups.push(cleanup)
     },
@@ -150,6 +159,7 @@ function createRenderer() {
       const key = `${path}:${node.type.name || 'component'}`
       const previous = currentKey
       currentKey = key
+      hook = 0
       let rendered
       try {
         rendered = node.type({ ...node.props, children: node.children })
@@ -160,8 +170,11 @@ function createRenderer() {
       return
     }
     out.types.push(node.type)
+    if (node.type === 'progress') out.meters.push(node.props)
+    if (node.props?.onDoubleClick) out.links.push({ ...node.props, text: textOf(node) })
+    if (node.props?.className === 'vb-clock vb-muted') out.clocks.push({ ...node.props, text: textOf(node) })
     if (typeof node.props?.onClick === 'function') {
-      out.buttons.push({ path, text: textOf(node), onClick: node.props.onClick, disabled: node.props.disabled })
+      out.buttons.push({ path, text: textOf(node) || node.props['aria-label'], onClick: node.props.onClick, disabled: node.props.disabled })
     }
     ;(node.children ?? []).forEach((child, index) => walk(child, out, `${path}/${String(node.type)}[${index}]`))
   }
@@ -170,9 +183,10 @@ function createRenderer() {
     react,
     cleanups,
     render(component, props) {
-      const out = { words: [], types: [], buttons: [] }
+      hook = 0
+      const out = { words: [], types: [], buttons: [], meters: [], clocks: [], links: [] }
       walk(component(props), out, 'panel')
-      return { text: out.words.join('\n'), words: out.words, types: out.types, buttons: out.buttons }
+      return { ...out, text: out.words.join('\n') }
     },
   }
 }
@@ -205,7 +219,7 @@ function applyPlugin(plugin, { registrations, locale }) {
     sidebarRightTabs: { register: () => () => {} },
     sidebarRight: {},
     layout: { selectPanel() {} },
-    get: () => undefined,
+    get: name => name === 'uiWorkspace' ? { openSession: id => { locale.opened = id } } : undefined,
   }
   plugin.apply(ctx)
   return disposers
@@ -233,7 +247,7 @@ async function createHarness(tasks, stateOverrides = {}) {
   const document = createDocumentStub()
   const { react, cleanups, render } = createRenderer()
   let definition
-  const window = { __ModuleLoader__: { load: (value) => { definition = value } } }
+  const window = { confirm: message => locale.confirm?.(message), __ModuleLoader__: { load: (value) => { definition = value } } }
   new Function('window', 'document', 'require', CLIENT_SOURCE)(window, document, () => react)
   const plugin = definition.factory(() => react)
   const registrations = []
@@ -270,12 +284,13 @@ async function createHarness(tasks, stateOverrides = {}) {
 
   return {
     calls,
+    locale,
     helpers: plugin.apply.__test,
     /** The panel needs one render to open the state channel and one to read it. */
     async draw() {
       render(panel, { sessionId: 'sess_1' })
       await settle()
-      return render(panel, { sessionId: 'sess_1' })
+      return render(panel, { sessionId: 'sess_1', useSessions: () => ({ byId: { 'session-123': { title: 'Design session' } } }) })
     },
     async dispose() {
       for (const cleanup of cleanups.reverse()) {
@@ -328,7 +343,15 @@ test('tasks are grouped per connection, with unknown connections last', async ()
 test('a watching row shows its kind, state, next sample, progress, last sample and brief', async () => {
   const h = await createHarness([WATCHING, SATISFIED])
   try {
+    const collapsed = await h.draw()
+    assert.ok(collapsed.words.includes('quiet server'))
+    assert.ok(collapsed.words.includes('Session: Design session'))
+    assert.doesNotMatch(collapsed.text, /Added:|load1 = 0.4/)
+    assert.ok(!collapsed.words.includes('corner sweep'))
+    collapsed.buttons.find((button) => button.text === 'History1').onClick()
     const rendered = await h.draw()
+    assert.ok(rendered.words.includes('MCP key: reviewer'))
+    assert.doesNotMatch(rendered.text, /Added:|brief:|all 8 corners converged/)
     assert.ok(rendered.words.includes('Task queue'), rendered.text)
     assert.ok(rendered.words.includes('alpha') && rendered.words.includes('beta'), 'one group per connection')
     assert.ok(rendered.words.includes('quiet server'))
@@ -337,12 +360,13 @@ test('a watching row shows its kind, state, next sample, progress, last sample a
     assert.ok(rendered.words.includes('load1 < 4'), rendered.text)
     assert.match(rendered.text, /next sample: (?!—)\S/, 'a scheduled sample reads as a relative time')
     assert.ok(rendered.words.includes('consecutive: 2/3'), rendered.text)
-    assert.ok(rendered.words.includes('last sample: load1 = 0.4'), rendered.text)
-    assert.ok(rendered.words.includes('brief: none yet'), rendered.text)
+    for (const b of taskButtons(rendered).filter(b => b.text === 'Latest sample')) b.onClick()
+    const samples = await h.draw()
+    assert.ok(samples.words.includes('load1 = 0.4'))
     assert.ok(rendered.words.includes('simulation'), rendered.text)
     assert.ok(rendered.words.includes('brief ready'), rendered.text)
-    assert.ok(rendered.words.includes('brief: pending'), rendered.text)
-    assert.ok(rendered.words.includes('last sample: all 8 corners converged'), rendered.text)
+    assert.ok(samples.words.includes('all 8 corners converged'))
+    assert.ok(!samples.text.includes('Task task_brief is satisfied'))
   } finally {
     await h.dispose()
   }
@@ -351,6 +375,8 @@ test('a watching row shows its kind, state, next sample, progress, last sample a
 test('a watching task cancels, a terminal task cleans, and a brief can be shown', async () => {
   const h = await createHarness([WATCHING, SATISFIED, DELIVERED])
   try {
+    const collapsed = await h.draw()
+    collapsed.buttons.find((button) => button.text === 'History2').onClick()
     const rendered = await h.draw()
     const buttons = taskButtons(rendered)
     assert.equal(buttons.filter((button) => button.text === 'Cancel').length, 2, 'a task that can still run offers Cancel')
@@ -382,6 +408,153 @@ test('a watching task cancels, a terminal task cleans, and a brief can be shown'
   } finally {
     await h.dispose()
   }
+})
+
+test('history alone expands and collapses, including failures and older tasks without metadata', async () => {
+  const h = await createHarness([
+    DELIVERED,
+    { ...SATISFIED, state: 'error', origin: { kind: 'mcp', keyId: 'key_123' } },
+    { ...WATCHING, state: 'cancelled', createdAt: undefined },
+  ])
+  try {
+    const closed = await h.draw()
+    assert.equal(taskButtons(closed).length, 0)
+    closed.buttons.find(button => button.text === 'History2').onClick()
+    const partial = await h.draw()
+    assert.equal(taskButtons(partial).filter(button => button.text === 'Clean').length, 2)
+    partial.buttons.find(button => button.text === 'History1').onClick()
+    const opened = await h.draw()
+    assert.ok(opened.words.includes('MCP key: key_123'))
+    assert.ok(opened.words.includes('Unknown source'))
+    assert.doesNotMatch(opened.text, /Added:|Invalid Date/)
+    assert.equal(taskButtons(opened).filter((button) => button.text === 'Clean').length, 3)
+    for (const button of opened.buttons.filter(b => b.text.startsWith('History'))) button.onClick()
+    assert.equal(taskButtons(await h.draw()).length, 0)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('simulation meters show aggregate and expandable per-run progress without mistaking 100% for success', async () => {
+  const lastSample = { ok: true, progress: 68.6, etaSeconds: 151, phase: 'transient', runs: [
+    { name: 'TT', progress: 100, state: 'finished', etaSeconds: 1 },
+    { name: 'FF', progress: 100, state: 'running', etaSeconds: 2 },
+    { name: 'SS', progress: 5.8, state: 'running', phase: 'startup', etaSeconds: 3720 },
+    { name: 'DC', state: 'running', etaSeconds: null },
+  ] }
+  const h = await createHarness([{ ...WATCHING, kind: 'wait_for_simulation', lastSample }])
+  try {
+    const collapsed = await h.draw()
+    assert.deepEqual(collapsed.meters.map((m) => m.value), [68.6])
+    assert.ok(collapsed.words.includes('68.6%'))
+    assert.ok(collapsed.words.includes('transient'))
+    assert.ok(collapsed.words.includes('00:03'))
+    collapsed.buttons.find((b) => b.text === 'Runs4').onClick()
+    const view = await h.draw()
+    assert.deepEqual(view.meters.map((m) => [m['aria-label'], m.max, m.value]), [
+      ['Simulation progress', 100, 68.6], ['TT', 100, 100], ['FF', 100, 100], ['SS', 100, 5.8], ['DC', 100, undefined],
+    ])
+    for (const text of ['Finished', 'Finalizing', 'startup', '01:02']) assert.ok(view.words.includes(text), text)
+    assert.equal(view.words.filter(w => w.startsWith('next sample:')).length, 1)
+    assert.equal(view.words.filter(word => word === ' / est:').length, 4)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('zero progress is measured; invalid progress is indeterminate and stale estimates stay hidden', async () => {
+  const sim = { ...WATCHING, kind: 'wait_for_simulation' }
+  const h = await createHarness([
+    { ...sim, lastSample: { ok: true, progress: 0, etaSeconds: 9 } },
+    { ...sim, id: 'invalid', lastSample: { ok: true, progress: 103, etaSeconds: -1 } },
+    { ...SATISFIED, lastSample: { ok: true, progress: 100, etaSeconds: 43 } },
+  ])
+  try {
+    const view = await h.draw()
+    assert.deepEqual(view.meters.map(m => m.value), [0, undefined])
+    assert.ok(view.words.includes('00:01'))
+    view.buttons.find((b) => b.text === 'History1').onClick()
+    const history = await h.draw()
+    assert.ok(history.words.includes('100%'))
+    assert.equal(history.words.filter(word => word === ' / est:').length, 2)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('history uses reported wall time and opens the titled DSH session on double click', async () => {
+  const h = await createHarness([{ ...WATCHING, state: 'delivered', kind: 'wait_for_simulation',
+    lastSample: { ok: true, at: NOW, startedAt: NOW - 95000, endedAt: NOW, runtimeSeconds: 91 } }])
+  try {
+    const view = await h.draw()
+    view.buttons.find(b => b.text === 'History1').onClick()
+    const history = await h.draw()
+    assert.match(history.clocks[0].text, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}00:01\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    assert.doesNotMatch(history.clocks[0].text, /est:/)
+    assert.match(history.clocks[0].title, /Elapsed: 91s/)
+    history.links.find(link => link.text === 'Session: Design session').onDoubleClick()
+    assert.equal(h.locale.opened, 'session-123')
+  } finally { await h.dispose() }
+})
+
+test('server folders are independent', async () => {
+  const h = await createHarness([], { connections: [CONNECTION_A, { ...CONNECTION_B, host: 'other.example.com' }] })
+  try {
+    const view = await h.draw()
+    view.buttons.find(b => b.text.includes(CONNECTION_A.host)).onClick()
+    const folded = await h.draw()
+    assert.ok(!folded.words.includes('alpha'))
+    assert.ok(folded.words.includes('beta'))
+  } finally { await h.dispose() }
+})
+
+test('percentage fallback yields total duration, unknown time stays blank', async () => {
+  const at = Date.now()
+  const task = { ...WATCHING, kind: 'wait_for_simulation', createdAt: at - 60000 }
+  const h = await createHarness([{ ...task, lastSample: { ok: true, at, progress: 25 } },
+    { ...task, id: 'none', lastSample: { ok: true, at } }])
+  try {
+    const { clocks } = await h.draw()
+    assert.match(clocks[0].title, /Estimated duration: 4m/)
+    assert.match(clocks[1].text, /est:--:--.* --:--$/)
+    assert.doesNotMatch(clocks[1].title, /Estimated duration/)
+  } finally { await h.dispose() }
+})
+
+test('history trash requires confirmation and targets only its own connection', async () => {
+  const h = await createHarness([WATCHING, DELIVERED, { ...SATISFIED, connectionId: 'conn_a' }])
+  try {
+    const buttons = (await h.draw()).buttons.filter(b => b.text === 'Clear completed history')
+    assert.equal(buttons.length, 2)
+    assert.equal(buttons.filter(b => b.disabled).length, 1)
+    const trash = buttons.find(b => !b.disabled)
+    h.locale.confirm = () => false
+    trash.onClick()
+    assert.equal(h.calls.length, 0)
+    h.locale.confirm = message => message.includes('beta')
+    trash.onClick()
+    await settle()
+    assert.deepEqual(h.calls.at(-1), { action: 'task.cleanHistory', payload: { connection: 'conn_b' }, agentId: 'sess_1' })
+  } finally { await h.dispose() }
+})
+
+test('failed sample is identified even with its details folded', async () => {
+  const h = await createHarness([{ ...WATCHING, lastSample: { ok: false, error: 'Read failed' } }])
+  try {
+    const view = await h.draw()
+    assert.doesNotMatch(view.text, /Read failed/)
+    view.buttons.find(b => b.text === 'Latest sample: Failed').onClick()
+    assert.match((await h.draw()).text, /Read failed/)
+  } finally { await h.dispose() }
+})
+
+test('durations over 99 hours do not wrap at midnight', async () => {
+  const h = await createHarness([{ ...DELIVERED, kind: 'wait_for_simulation', lastSample: { ok: true, at: NOW, runtimeSeconds: 360121 } }])
+  try {
+    const view = await h.draw()
+    view.buttons.find(b => b.text === 'History1').onClick()
+    assert.ok((await h.draw()).words.includes('100:02'))
+  } finally { await h.dispose() }
 })
 
 test('the queue shows an empty state instead of an empty card', async () => {

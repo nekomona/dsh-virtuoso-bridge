@@ -16,3 +16,4 @@ node_modules/
 
 # Local-only account deny-list for scripts/check-no-private-data.mjs.
 .local-guard.json
+*/promo/*

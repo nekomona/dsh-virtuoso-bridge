@@ -1,0 +1,40 @@
+# Watching Spectre and notifying Codex
+
+## Spectre transient progress
+
+Start the selected bridge runtime and launch the simulations first. Give each invocation a **fresh run directory**. Record the launch time as Unix epoch seconds or milliseconds in a single-line start file; write the integer exit code to a separate file only after Spectre exits. Keep the files on the bridge host, next to the Spectre text log. Do not reuse stale logs or receipts.
+
+Submit this example with DSH's virtuoso_bridge_watch_submit or MCP's vbridge_task_submit, substituting your connection and absolute remote paths. A built-in extractor replaces, rather than accompanies, custom Python code or a checker path. Use the normal execution approval required by your session.
+
+
+```json
+{
+  "kind": "wait_for_simulation",
+  "connection": "example-connection",
+  "extractor": "spectre",
+  "workload": "rc-ladder-24.1-single",
+  "runs": [
+    {
+      "name": "TT",
+      "log": "/tmp/example/TT/run.log",
+      "startFile": "/tmp/example/TT/start",
+      "exitFile": "/tmp/example/TT/rc"
+    }
+  ]
+}
+```
+
+- Use up to 16 distinct logs. The start and exit files are optional, but recommended: the start timestamp makes the estimate independent of approval delays and the exit receipt prevents early success. A nonzero exit or simulator error is a failure.
+- The extractor recognizes the native Spectre 24.1 transient countdown. It measures progress from the marker sequence, **not** CPU usage. Unsupported or incomplete formats can yield indeterminate progress. At 100% the solver may still be finalizing; the zero-error completion banner and any configured exit receipt determine success.
+- The overall percentage is the mean across parallel runs when measured. The remaining time is the longest remaining estimate, not the sum. It is withheld if a remaining run cannot be estimated. The estimate uses elapsed time and measured progress after at least two advances and 10% progress, or a measured slope without a start receipt. Stalls and restarts can suppress it.
+- To enable historical startup estimates, set a stable workload label and stable run names. Only compare similar designs, simulator modes, thread counts and settings. The estimator needs three comparable successful retained watches on the same connection and sub-instance. A different workload label separates unlike runs. Adaptive timesteps and convergence can change actual duration considerably.
+
+## Optional Codex delivery for MCP
+
+Disabled by default. Use a dedicated MCP key with the core or extended profile and standard or admin scope. In the dashboard's MCP key settings, enable Codex, enter the absolute path to the trusted native codex executable (codex.exe on Windows, not a shell or npm shim) and bind the exact destination thread UUID. Enable resume only if the watcher may start a follow-up turn. The executable runs under the bridge host account, which must have access to that Codex thread. Never infer a thread from the latest session or the MCP transport session ID.
+
+Add a wake object to the MCP submission, for example:
+
+    "wake": {"adapter":"codex", "thread_id":"12345678-1234-4234-8234-123456789012", "resume":true}
+
+The key must authorize both the thread and the requested resume mode. Omitting wake preserves normal MCP behavior. The caller cannot supply a command, executable or custom notification text. The queued message references the task, not its logs or checker output. A successful queue command does not guarantee that the daemon resumed the thread. Retrieve the brief through the client's negotiated MCP delivery method and acknowledge it with the matching lease after processing it. If the thread remains idle, check its queue and use the ordinary brief retrieval path rather than resubmitting a simulation.

@@ -297,6 +297,14 @@ async function createHarness(stateOverrides = {}) {
     if (target.includes('/action')) {
       const call = JSON.parse(options.body)
       calls.push(call)
+      if (call.action === 'mcp.token.configure' && call.payload.codex) {
+        if (call.payload.codex.executable === '/missing/codex') {
+          return { ok: false, status: 400, json: async () => ({ ok: false, error: 'not found' }) }
+        }
+        const row = state.mcp.tokens.find((entry) => entry.id === call.payload.id)
+        row.codex = call.payload.codex.enabled ? call.payload.codex : undefined
+        return { ok: true, status: 200, json: async () => ({ ok: true, result: state.mcp }) }
+      }
       if (call.action === 'mcp.token.create') {
         state.mcp.tokens.push({
           id: 'tok_new',
@@ -523,6 +531,68 @@ test('each token carries its own toolset and access, and can be invalidated', as
     invalidates.at(-1).onClick()
     await settle()
     assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.revoke', payload: { id: 'tok_b' } })
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('MCP only shows the endpoint in the enabled row and has no default permissions', async () => {
+  for (const enabled of [true, false]) {
+    const mcp = { ...createState().mcp, enabled }
+    const h = await createHarness({ mcp })
+    try {
+      const view = await h.open('MCP server')
+      assert.doesNotMatch(view.text, /Default tool profile|Default authorization scope/)
+      assert.equal(view.text.includes(mcp.endpoint), enabled)
+      if (enabled) assert.ok(view.elements.some(e => e.props.className === 'vb-row vb-grow' && e.text.includes(mcp.endpoint)))
+    } finally { await h.dispose() }
+  }
+})
+
+test('Codex wake is an explicit validated binding scoped to one token', async () => {
+  const h = await createHarness()
+  const threadId = '019abcde-1234-7890-abcd-123456789abc'
+  const executable = 'C:/Program Files/Codex/codex.exe'
+  try {
+    let view = await h.open('MCP server')
+    const methods = () => view.elements.filter(e => e.path.includes('CodexSettings') && e.type === 'select')
+    assert.deepEqual(methods().map(e => e.props.value), ['mcp', 'mcp'])
+    assert.ok(methods().every(e => e.text.includes('MCP Only') && e.text.includes('+ Codex')))
+    assert.equal(view.text.match(/Wake up method/g)?.length, 1, 'one shared wake method column heading')
+    assert.ok(methods().every(e => e.props['aria-label'].startsWith('Wake up method: ')))
+    methods()[1].props.onChange({ target: { value: 'codex' } })
+    view = await h.draw()
+    const inputs = view.elements.filter((e) => e.path.includes('CodexSettings') && e.type === 'input' && e.props.type !== 'checkbox')
+    const row = () => view.elements.filter(e => e.path.includes('CodexSettings') && e.props.onBlur)[1].props
+    const blur = (inside = false) => row().onBlur({ currentTarget: { contains: () => inside } })
+    assert.doesNotMatch(view.text, /Save Codex settings|Allow this key/)
+    await blur()
+    assert.equal(h.calls.length, 0)
+    inputs[0].props.onChange({ target: { value: 'codex.cmd' } })
+    inputs[1].props.onChange({ target: { value: threadId } })
+    view = await h.draw()
+    await blur()
+    assert.equal(h.calls.length, 0)
+    inputs[0].props.onChange({ target: { value: '/missing/codex' } })
+    view = await h.draw()
+    await blur(true)
+    assert.equal(h.calls.length, 0)
+    await blur()
+    view = await h.draw()
+    assert.ok(view.elements.some((e) => e.props.value === threadId), 'rejected path keeps draft editable')
+    inputs[0].props.onChange({ target: { value: executable } })
+    const resume = view.checks.find((c) => c.text.includes('Request thread resume'))
+    assert.equal(resume.checked, false)
+    resume.onChange({ target: { checked: true } })
+    view = await h.draw()
+    await row().onKeyDown({ key: 'Enter', target: { tagName: 'INPUT' }, preventDefault() {} })
+    const codex = { enabled: true, threadId, executable, resume: true }
+    assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_b', codex } })
+    view = await h.draw()
+    assert.deepEqual(methods().map(e => e.props.value), ['mcp', 'codex'])
+    assert.ok(view.elements.some((e) => e.props.value === threadId))
+    await methods()[1].props.onChange({ target: { value: 'mcp' } })
+    assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_b', codex: { enabled: false } } })
   } finally {
     await h.dispose()
   }
