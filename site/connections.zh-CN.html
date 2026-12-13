@@ -50,6 +50,7 @@
           </li>
           <li><a href="#host-keys">主机密钥与信任</a></li>
           <li><a href="#credentials">凭据与认证</a></li>
+          <li><a href="#broker">复用 SSH 命令连接</a></li>
           <li><a href="#deploy">守护进程部署</a>
             <ol>
               <li><a href="#deploy-conflicts">冲突</a></li>
@@ -221,8 +222,12 @@
             </tbody>
           </table>
         </div>
-        <p>已保存的 token 只显示为“已保存”，可以清除。插件绝不会读回它的值。面板、工具和日志都遵循同一条规则。</p>
+        <p>连接编辑器只显示守护进程 token 是否已保存，并允许清除。MCP bearer token 则在 MCP 卡片中单独管理。两类凭据在 DSH 重启后都会保留。每项凭据都有独立记录，即使导入的 ID 仅标点不同也不会混用。</p>
         <p>凭据隔离是有意设计。插件绝不复制用户的 <code>~/.virtuoso-bridge/.env</code>；导入 <code>virtuoso_bridge</code> 之前，插件用一个空的运行时 env 文件把每个 Python helper 与这个文件隔开。helper 以 <code>-E -s</code> 从插件 venv 启动，不继承 <code>PYTHONPATH</code>、<code>PYTHONHOME</code>、<code>VIRTUAL_ENV</code>，也拿不到环境里已有的 <code>VB_*</code> 值。只要 <code>virtuoso_bridge</code> 不是来自插件 venv，venv 探测会拒绝报告就绪，唯一例外是显式配置的 editable 本地 checkout。</p>
+
+        <h2 id="broker">复用 SSH 命令连接</h2>
+        <p>要让 API 调用、脚本和资源探测复用 SSH 会话，请将 <strong>SSH 后端</strong>选为 <code>paramiko</code>，保存并重启运行时。已有 OpenSSH 连接不会自动切换。资源监视无需启动 Virtuoso 实例。</p>
+        <p>同一条已保存连接的工作目录子实例共用一个本地命令代理（broker）。代理为每个目标分别建立 SSH 会话，并限制并发通道数。即使指向同一台主机，不同连接也不会共用代理。守护进程隧道独立运行。参见<a href="troubleshooting.zh-CN.html#ssh">如何检查复用情况</a>。</p>
 
         <h2 id="deploy">守护进程部署</h2>
         <p><strong>部署守护进程设置</strong> 只准备并上传生成的 account bootstrap。它不启动隧道，不启动或连接守护进程，也不加载 SKILL。部署成功后，复制返回的那一行，到目标空闲 CIW 里加载：</p>

@@ -40,6 +40,7 @@
         <ol>
           <li><a href="#principle">工作原则</a></li>
           <li><a href="#maestro">长时间 Maestro 运行</a></li>
+          <li><a href="#watch">监测 Spectre 仿真</a></li>
           <li><a href="#dialogs">对话框</a></li>
           <li><a href="#history">history 冲突</a></li>
           <li><a href="#policy">大运行与策略</a></li>
@@ -52,7 +53,7 @@
       <article class="doc">
         <p class="doc-kicker">04 · 实践</p>
         <h1>智能体工作流</h1>
-        <p class="doc-lede">这些配方用的 API 都随 virtuoso-bridge-lite 一起发布。它们让 Maestro 运行全程可观察，回答对话框前先看清内容，结果不确定时也不必重跑工作。</p>
+        <p class="doc-lede">用 bridge API 和插件的任务监测功能跟踪仿真，回答对话框前先看清内容，结果不确定时也不必重复提交。</p>
 
         <h2 id="principle">工作原则</h2>
         <p>插件只暴露 bridge，逻辑仍由 bridge 负责。不要新增插件侧的 Maestro runner、job store、dialog manager、history manager、点数计数器或调度器。下面的每个配方都使用现有入口：<code>MaestroJobManager</code>、<code>client.dialogs</code>、<code>x11.dismiss_window</code>、保存和 history 调用，以及 job 策略调用。</p>
@@ -71,7 +72,7 @@
 mgr = MaestroJobManager.from_client(client)
 job = mgr.submit(session="mySession", run_id="run-001", timeout=180)
 
-status = mgr.status(job)          # poll this; it is persisted locally/remotely
+status = mgr.status(job)          # 查看已有作业
 print(status)
 print(mgr.log(job, lines=80))</code></pre>
         </div>
@@ -85,6 +86,22 @@ print(mgr.log(job, lines=80))</code></pre>
           <span class="callout-title">不要自动重新提交</span>
           <p>连接丢失意味着结果未知。先核对现有 job，再做决定。再次提交同一运行可能重复工作。</p>
         </div>
+
+        <h2 id="watch">监测 Spectre 仿真</h2>
+        <p>启用 <strong>Task watcher</strong>，把已有仿真的日志路径交给 <code>virtuoso_bridge_watch_submit</code>。它只监测，不启动仿真。如果要等服务器资源充足，改用 <code>wait_for_resource</code>，指定判断条件和需要连续满足条件的次数。</p>
+        <div class="code-card">
+          <header><span>监测两项并行仿真</span><span>JSON</span></header>
+          <pre><code>{
+  "kind": "wait_for_simulation", "extractor": "spectre",
+  "runs": [
+    { "name": "TT", "log": "/scratch/tt/spectre.out" },
+    { "name": "SS", "log": "/scratch/ss/spectre.out" }
+  ]
+}</code></pre>
+        </div>
+        <p>提供 1–16 个互不重复的远端日志绝对路径，仿真名称也不能重复。每项可另指定 <code>startFile</code>（Unix 时间戳，秒或毫秒）和 <code>exitFile</code>（整数退出码）。指定退出码文件后，退出码必须为零才能判定成功。进度达到 100% 本身不代表成功。</p>
+        <p>逐项报告仿真阶段、进度和可用的预计剩余时间。并行仿真取最长的剩余时间，任一项缺少估计时不显示总体估计。提交成功后记下任务 ID，结束当前轮次，不要轮询。收到通知后读取简报，处理完再确认。取消监测不会终止远端作业。</p>
+        <p>使用 MCP 时，可以通过 <a href="runtime.zh-CN.html#mcp-server">Codex 路由</a>把通知发送到指定线程。</p>
 
         <h2 id="dialogs">对话框</h2>
         <p>检查和守卫都是现成的 API。先只读检查，再为你要处理的那个窗口准备一张关闭 ticket。</p>

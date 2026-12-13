@@ -50,6 +50,7 @@
           <li><a href="#source-modes">Choose a source mode</a></li>
           <li><a href="#first-connection">Save a connection and start it</a></li>
           <li><a href="#verify">Verify the first run</a></li>
+          <li><a href="#mcp">Connect an MCP client</a></li>
           <li><a href="#next-steps">Next steps</a></li>
         </ol>
       </aside>
@@ -247,6 +248,15 @@ git submodule update --init virtuoso-bridge-lite</code></pre>
           <span class="callout-title">Do not read a start mid-flight</span>
           <p><code>status</code> with <code>waitMs</code> waits for an in-flight start to settle, or until the budget expires. The next step after a start is usually this waiting status, not a sleep.</p>
         </div>
+
+        <h2 id="mcp">Connect an MCP client (optional)</h2>
+        <p>Skip this step if you only use DSH conversations. For another client on the same machine, open the <strong>MCP server</strong> card in Virtuoso Bridge.</p>
+        <ol>
+          <li>Enable the server. Once the card shows it is listening, copy its Streamable HTTP URL. The default is <code>http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp</code>. Use the port shown on the card, not the DSH browser port.</li>
+          <li>Issue a dedicated token with the <code>readonly</code> tool profile and <code>readOnly</code> scope for a first check. Store it in the client's secure bearer-token setting, never in a prompt.</li>
+          <li>Start a fresh session and list tools. Call <code>vbridge_status</code> to check the connection and runtime. In hybrid mode, call <code>vbridge_describe</code> with <code>{}</code> to find additional operations available to this token.</li>
+        </ol>
+        <p><strong>Upgrading from a GUI-based URL?</strong> Replace the URL once and keep your valid token. After a Host restart, open a new MCP session with the same URL and token instead of reusing the old session ID.</p>
 
         <h2 id="next-steps">Next steps</h2>
         <p>Continue with <a href="connections.html">Connections and credentials</a> for fields and host-key trust, and <a href="agent-tools.html">Agent tools</a> for the tool surface. <a href="runtime.html">Runtime</a> covers states and architecture.</p>

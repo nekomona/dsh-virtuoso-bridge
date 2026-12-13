@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Reference for the four dsh-virtuoso-bridge agent tools: runtime actions, API describe and call, batched scripts, setup, CIW diagnostics and installed skills.">
+  <meta name="description" content="DSH and MCP tool catalogs, discovery, help, watch actions, runtime activity, Python API calls, scripts and setup.">
   <meta name="language-current" content="en">
   <meta name="language-alternate" content="agent-tools.zh-CN.html">
   <title>Agent tools · dsh-virtuoso-bridge</title>
@@ -38,7 +38,9 @@
       <aside class="doc-toc" aria-label="On this page">
         <p class="toc-title">On this page</p>
         <ol>
-          <li><a href="#overview">The four tools</a></li>
+          <li><a href="#overview">DSH catalog</a></li>
+          <li><a href="#mcp">MCP discovery and help</a></li>
+          <li><a href="#watch">Watch actions</a></li>
           <li><a href="#runtime">Runtime tool</a></li>
           <li><a href="#api">API tool</a></li>
           <li><a href="#script">Script tool</a></li>
@@ -51,10 +53,10 @@
       <article class="doc">
         <p class="doc-kicker">03 · API</p>
         <h1>Agent tools</h1>
-        <p class="doc-lede">Four tools connect an agent to the installed bridge. One manages runtimes and connections, one describes and calls the Python API, one runs batched Python, and one installs and repairs the environment.</p>
+        <p class="doc-lede">Start with <code>virtuoso_bridge_runtime</code> → <code>status</code> in DSH or <code>vbridge_status</code> in MCP. Both default to <code>hybrid</code> unless a choice is saved. Catalogs change presentation, not permissions.</p>
 
-        <h2 id="overview">The four tools</h2>
-        <p>All four tools are registered on the Host, so every conversation of the profile can use them. Runtimes are process-wide: a fork, a new conversation or a subagent session shares the same tunnel and daemon.</p>
+        <h2 id="overview">DSH catalog</h2>
+        <p>Call these seven native tools directly. Load the <code>virtuoso-bridge</code> skill for guidance. For the 12 original tools, clear <strong>Use hybrid DSH tools</strong> in Virtuoso Bridge → Defaults, save and restart DSH. The catalog and skill switch together.</p>
         <div class="table-wrap">
           <table>
             <thead>
@@ -65,10 +67,30 @@
               <tr><td><code>virtuoso_bridge_api</code></td><td>Describe and call any public virtuoso-bridge target.</td><td>You know the bridge method you need and want one structured call.</td></tr>
               <tr><td><code>virtuoso_bridge_script</code></td><td>Run local Python in a DSH sandbox or use an authorized bridge job.</td><td>The work needs a loop, several calls, measurements or a persisted result.</td></tr>
               <tr><td><code>virtuoso_bridge_setup</code></td><td>Install, update, diagnose and configure the isolated venv.</td><td>The environment is missing, broken or deliberately changed.</td></tr>
+              <tr><td><code>virtuoso_bridge_watch_submit</code></td><td>Start monitoring.</td><td>Wait for resources or a simulation.</td></tr>
+              <tr><td><code>virtuoso_bridge_watch_manage</code></td><td>Manage watches and briefs.</td><td>Check progress, cancel monitoring or acknowledge a brief.</td></tr>
+              <tr><td><code>virtuoso_bridge_watch_admin</code></td><td>Maintain the ledger and notifier.</td><td>Prune expired records or check notification delivery.</td></tr>
             </tbody>
           </table>
         </div>
-        <p>The tools add no Maestro runner, job store, dialog manager, history manager or scheduler. Each is a thin surface over the bridge and the Host's managed runtime. An upstream capability is reached through <code>describe</code> and <code>call</code>, not through a plugin wrapper.</p>
+        <h2 id="mcp">MCP discovery and help</h2>
+        <p>Set <strong>Use hybrid MCP tools</strong> independently in MCP server settings and reconnect. Clear it for original tool names and strict nested schemas. Hybrid keeps status and available API, script, brief delivery and acknowledgement tools directly callable. For guidance instead of live state, pass <code>{"help":"connection"}</code> to <code>vbridge_status</code>. Other topics: <code>runtime</code>, <code>scripting</code>, <code>watch</code>.</p>
+        <p>List deferred operations, inspect one schema, then start or reuse a runtime. The first two requests are optional and need no runtime. Only the third executes the operation, subject to current scope, profile, validation and rate limits. Pass an object, not a JSON string.</p>
+        <div class="code-card">
+          <header><span>MCP tools/call parameters · one request per line</span><span>JSON</span></header>
+          <pre><code>{"name":"vbridge_describe","arguments":{}}
+{"name":"vbridge_describe","arguments":{"operation":"vbridge_start"}}
+{"name":"vbridge_call","arguments":{"operation":"vbridge_start","arguments":{"connection":"lab-virtuoso"}}}</code></pre>
+        </div>
+
+        <h2 id="watch">Watch actions</h2>
+        <p>Submit <code>wait_for_resource</code> with a predicate or <code>wait_for_simulation</code> with Spectre runs or a Python checker. After successful DSH submission, end the turn. A brief wakes the session; do not poll.</p>
+        <ul>
+          <li><code>watch_manage</code>: <code>list</code> accepts a limit of 1–50. Use <code>{"action":"status","task":"task_123"}</code> for samples or <code>cancel</code> with the same task to stop monitoring, not the remote job.</li>
+          <li>Use <code>briefs</code> to claim missed briefs. Handle each before sending <code>ack</code> with its <code>brief</code> and <code>lease</code> IDs. A brief never authorizes server cancellation.</li>
+          <li><code>watch_admin</code>: <code>sweep</code> checks for stale tasks and can prune expired records. <code>notify_show</code> inspects the notifier; <code>notify_run</code> runs it. Configuration requires admin-scoped MCP <code>vbridge_task_notify</code>.</li>
+        </ul>
+        <p>MCP shares the ledger. In hybrid <code>handles</code> mode call <code>vbridge_task_submit</code> directly with <code>params.task: {}</code> and retrieve <code>tasks/result</code>. In <code>wait</code> or <code>pull</code> mode submit via <code>vbridge_call</code>, then use <code>vbridge_task_wait</code> or <code>vbridge_task_briefs</code> respectively. Acknowledge handled briefs with <code>vbridge_task_ack</code>.</p>
 
         <h2 id="runtime">Runtime tool</h2>
         <p><code>virtuoso_bridge_runtime</code> takes one required <code>action</code> and the arguments it needs. <code>connection</code> is an id or a name. Omit it to use the default connection. <code>runtime</code> (<code>rt_...</code>) selects one managed runtime when a connection has several. The tool also owns the SSH (Secure Shell) tunnel and the sidecar.</p>
@@ -101,6 +123,7 @@
         </div>
 
         <h3>The compact status projection</h3>
+        <p>Before restarting a shared runtime, check who is using it. Agent rows show session ID, call count, active/inactive state, live/closed session and last use. Running actions show their kind and label.</p>
         <p><code>status</code> and <code>list</code> return a compact projection, not the full dashboard state. It covers setup readiness and source, SSH backends, connection endpoints, runtime state and stage. It also covers the <code>daemon</code> state (<code>ready</code>, <code>no-response</code>, <code>auth-failed</code>, <code>unreachable</code>, <code>unknown</code>) and the <code>daemonProbe</code> result. The rest covers the selected <code>instance</code> (port, Virtuoso pid, work directory), <code>attach.attached</code>, <code>setupHint</code>, the error, attached agents and running actions.</p>
         <p>Verbose install logs, source and venv debug paths, tunnel internals and full tracebacks stay in the UI, which keeps the full state. A fixed-port start that attached a live daemon reports <code>attach.attached</code>. A <code>setupHint</code> appears only before first readiness, so a healthy connection shows no CIW prompt.</p>
         <div class="code-card">

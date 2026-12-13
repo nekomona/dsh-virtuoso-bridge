@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="dsh-virtuoso-bridge 四个智能体工具的参考：运行时动作、API 描述与调用、批处理脚本、安装工具、CIW 诊断与已安装技能。">
+  <meta name="description" content="DSH 与 MCP 工具目录、工具发现与帮助、监控动作、运行时活动、Python API 调用、脚本与环境安装。">
   <meta name="language-current" content="zh">
   <meta name="language-alternate" content="agent-tools.html">
   <title>智能体工具 · dsh-virtuoso-bridge</title>
@@ -38,7 +38,9 @@
       <aside class="doc-toc" aria-label="本页内容">
         <p class="toc-title">本页内容</p>
         <ol>
-          <li><a href="#overview">四个工具</a></li>
+          <li><a href="#overview">DSH 工具目录</a></li>
+          <li><a href="#mcp">MCP 工具发现与帮助</a></li>
+          <li><a href="#watch">监控动作</a></li>
           <li><a href="#runtime">运行时工具</a></li>
           <li><a href="#api">API 工具</a></li>
           <li><a href="#script">脚本工具</a></li>
@@ -51,10 +53,10 @@
       <article class="doc">
         <p class="doc-kicker">03 · API</p>
         <h1>智能体工具</h1>
-        <p class="doc-lede">四个工具把智能体接到已安装的 bridge 上。一个管理运行时和连接，一个描述并调用 Python API，一个执行批处理脚本，一个安装并修复环境。</p>
+        <p class="doc-lede">在 DSH 中先用 <code>virtuoso_bridge_runtime</code> → <code>status</code>，在 MCP 中先用 <code>vbridge_status</code>。未保存选择时，两者都默认使用 <code>hybrid</code>。切换目录只改变工具的展示方式，不改变权限。</p>
 
-        <h2 id="overview">四个工具</h2>
-        <p>四个工具都注册在 Host 上，profile 的每个会话都能使用。运行时是进程级的：fork、新会话或子智能体会话共用同一条隧道和同一个守护进程。</p>
+        <h2 id="overview">DSH 工具目录</h2>
+        <p>以下七个原生工具均可直接调用。需要指导时加载 <code>virtuoso-bridge</code> 技能。如需原来的 12 个工具，请在 Virtuoso Bridge → 默认设置中取消勾选 <strong>Use hybrid DSH tools</strong>，保存并重启 DSH。工具目录和技能会一起切换。</p>
         <div class="table-wrap">
           <table>
             <thead>
@@ -65,10 +67,30 @@
               <tr><td><code>virtuoso_bridge_api</code></td><td>描述并调用任意公开的 virtuoso-bridge 目标。</td><td>已知需要的 bridge 方法，希望做一次结构化调用时。</td></tr>
               <tr><td><code>virtuoso_bridge_script</code></td><td>在 DSH 沙箱中运行本地 Python，或按权限运行 bridge 脚本。</td><td>工作需要循环、多次调用、测量或持久化结果时。</td></tr>
               <tr><td><code>virtuoso_bridge_setup</code></td><td>安装、更新、诊断并配置隔离的 venv。</td><td>环境缺失、损坏，或你刻意改动过环境时。</td></tr>
+              <tr><td><code>virtuoso_bridge_watch_submit</code></td><td>启动监控。</td><td>等待资源可用或仿真结束时。</td></tr>
+              <tr><td><code>virtuoso_bridge_watch_manage</code></td><td>管理监控任务和简报。</td><td>检查进度、取消监控或确认简报时。</td></tr>
+              <tr><td><code>virtuoso_bridge_watch_admin</code></td><td>维护账本与通知器。</td><td>清理过期记录或检查通知投递时。</td></tr>
             </tbody>
           </table>
         </div>
-        <p>这些工具不新增 Maestro runner、job store、dialog manager、history manager 或调度器。它们只是 bridge 和 Host 托管运行时之上的一层轻量封装。上游已有的能力通过 <code>describe</code> 和 <code>call</code> 访问，而不是通过插件包装。</p>
+        <h2 id="mcp">MCP 工具发现与帮助</h2>
+        <p>在 MCP 服务器设置中单独设置 <strong>Use hybrid MCP tools</strong>，然后重新连接客户端。若需要原始工具名和严格的嵌套参数结构，请取消勾选。混合模式下，状态查询以及当前可用的 API、脚本、简报接收和确认工具仍可直接调用。向 <code>vbridge_status</code> 传入 <code>{"help":"connection"}</code> 可获取指南而非实时状态。其他主题有 <code>runtime</code>、<code>scripting</code> 和 <code>watch</code>。</p>
+        <p>下面依次列出按需调用的操作、查看某个操作的参数结构、启动或复用运行时。前两个请求可跳过，也无需运行时。只有第三个请求会执行操作，仍受当前权限范围、profile、参数校验和频率限制约束。参数要传对象，而非 JSON 字符串。</p>
+        <div class="code-card">
+          <header><span>MCP tools/call 参数 · 每行一个请求</span><span>JSON</span></header>
+          <pre><code>{"name":"vbridge_describe","arguments":{}}
+{"name":"vbridge_describe","arguments":{"operation":"vbridge_start"}}
+{"name":"vbridge_call","arguments":{"operation":"vbridge_start","arguments":{"connection":"lab-virtuoso"}}}</code></pre>
+        </div>
+
+        <h2 id="watch">监控动作</h2>
+        <p>提交 <code>wait_for_resource</code> 时提供资源判定条件；提交 <code>wait_for_simulation</code> 时提供 Spectre 运行列表或 Python 检查器。DSH 提交成功后结束本轮，等待简报唤醒会话，不要轮询。</p>
+        <ul>
+          <li><code>watch_manage</code>：<code>list</code> 的返回条数上限可设为 1–50。用 <code>{"action":"status","task":"task_123"}</code> 查看采样记录，或对同一任务使用 <code>cancel</code>。取消监控不会终止远端作业。</li>
+          <li>用 <code>briefs</code> 领取错过的简报。逐条处理后，再用对应的 <code>brief</code> 和 <code>lease</code> ID 发送 <code>ack</code>。简报不代表用户授权取消服务器作业。</li>
+          <li><code>watch_admin</code>：<code>sweep</code> 检查停滞任务，并可能清理过期记录。<code>notify_show</code> 查看通知器，<code>notify_run</code> 运行通知器。配置通知器需使用具备 admin 权限的 MCP 工具 <code>vbridge_task_notify</code>。</li>
+        </ul>
+        <p>MCP 共用同一账本。在混合目录的 <code>handles</code> 模式下，直接调用 <code>vbridge_task_submit</code>，附上 <code>params.task: {}</code>，再用 <code>tasks/result</code> 获取结果。在 <code>wait</code> 或 <code>pull</code> 模式下，通过 <code>vbridge_call</code> 提交，再分别使用 <code>vbridge_task_wait</code> 或 <code>vbridge_task_briefs</code>。用 <code>vbridge_task_ack</code> 确认已处理的简报。</p>
 
         <h2 id="runtime">运行时工具</h2>
         <p><code>virtuoso_bridge_runtime</code> 接受一个必填的 <code>action</code>，以及对应动作所需的参数。<code>connection</code> 传 id 或名称，省略则用默认连接。<code>runtime</code>（<code>rt_...</code>）在一条连接有多个运行时时指定其中一个。SSH（Secure Shell）隧道和 sidecar 也由这个工具管理。</p>
@@ -101,6 +123,7 @@
         </div>
 
         <h3>紧凑状态投影</h3>
+        <p>重启共享运行时之前，先检查谁在使用它。智能体记录显示会话 ID、调用次数、是否活跃、会话是否仍开启和上次使用时间。运行中的动作会显示类型与标签。</p>
         <p><code>status</code> 和 <code>list</code> 返回的是紧凑投影，不是面板上的完整状态。投影覆盖环境就绪情况与来源、SSH 后端、连接端点、运行时状态和阶段，也覆盖 <code>daemon</code> 状态（<code>ready</code>、<code>no-response</code>、<code>auth-failed</code>、<code>unreachable</code>、<code>unknown</code>）和 <code>daemonProbe</code> 结果。其余部分包括选中的 <code>instance</code>（端口、Virtuoso pid、工作目录）、<code>attach.attached</code>、<code>setupHint</code>、错误、已关联智能体和运行中动作。</p>
         <p>冗长的安装日志、来源与 venv 调试路径、隧道内部信息和完整 traceback 都留在 UI 里，完整状态以 UI 为准。固定端口启动挂接到存活守护进程时，会报告 <code>attach.attached</code>。<code>setupHint</code> 只在首次就绪之前出现，所以健康的连接不会显示 CIW 提示。</p>
         <div class="code-card">

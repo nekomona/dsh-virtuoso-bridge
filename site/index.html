@@ -61,7 +61,7 @@
         <p class="hero-meta">
           <span><b>1-click</b> deploy</span>
           <span><b>multi-session</b> runtimes</span>
-          <span><b>4</b> agent tools</span>
+          <span><b>DSH</b> + MCP</span>
           <span><b>MIT</b> licensed</span>
         </p>
       </div>
@@ -175,13 +175,14 @@
       <div class="section">
         <div class="section-head">
           <div>
-            <p class="section-kicker">FOUR TOOLS, ONE BRIDGE</p>
+            <p class="section-kicker">CORE DSH TOOLS</p>
             <h2>Everything the agent<br>needs, nothing it must guess.</h2>
           </div>
           <p>
-            The tools are registered on the Host and are available in every
-            conversation of the profile. Long work becomes a job; a big answer becomes
-            a file the agent can grep.
+            Use these tools directly in DSH. For long simulations, a watcher can report
+            progress and wake the agent when the run ends. Other clients can use the
+            <a href="getting-started.html#mcp">local MCP server</a>. Both interfaces default
+            to hybrid mode, with separate settings for each.
           </p>
         </div>
         <div class="card-grid two">
@@ -224,8 +225,8 @@ virtuoso_bridge_setup action=diagnose</pre>
           <h2>Read state.<br>Then act.</h2>
         </div>
         <p>
-          The plugin is deliberately not another runner, job store, dialog manager or
-          scheduler. It exposes the bridge, and the bridge owns the logic.
+          Check which Virtuoso instance will receive the call. After it runs, compare
+          the result with the CIW messages before retrying a change.
         </p>
       </div>
       <div class="card-grid four">
@@ -305,7 +306,7 @@ virtuoso_bridge_api({
         <a class="card" href="agent-tools.html">
           <span class="card-num">03 · API</span>
           <h3>Agent tools</h3>
-          <p>Every action and argument of the four tools, with the answer shapes the agent sees.</p>
+          <p>Choose a tool, discover its arguments and manage watches in DSH or MCP.</p>
           <span class="card-link">Read →</span>
         </a>
         <a class="card" href="workflows.html">

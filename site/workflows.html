@@ -40,6 +40,7 @@
         <ol>
           <li><a href="#principle">The working principle</a></li>
           <li><a href="#maestro">Long Maestro runs</a></li>
+          <li><a href="#watch">Watch a Spectre run</a></li>
           <li><a href="#dialogs">Dialogs</a></li>
           <li><a href="#history">History conflicts</a></li>
           <li><a href="#policy">Large runs and policy</a></li>
@@ -52,7 +53,7 @@
       <article class="doc">
         <p class="doc-kicker">04 · Practice</p>
         <h1>Agent workflows</h1>
-        <p class="doc-lede">These recipes use APIs that already ship in virtuoso-bridge-lite. They keep a Maestro run observable, inspect a dialog before you answer it, and handle an uncertain outcome without resubmitting work.</p>
+        <p class="doc-lede">Use the bridge APIs and the plugin’s task watcher to follow a run, inspect a dialog before answering it, and recover from an uncertain outcome without resubmitting work.</p>
 
         <h2 id="principle">The working principle</h2>
         <p>The plugin exposes the bridge; the bridge owns the logic. Do not add a plugin-side Maestro runner, job store, dialog manager, history manager, point counter or scheduler. Each recipe below uses an existing entry point: <code>MaestroJobManager</code>, <code>client.dialogs</code>, <code>x11.dismiss_window</code>, the save and history calls, and the job-policy calls.</p>
@@ -71,7 +72,7 @@
 mgr = MaestroJobManager.from_client(client)
 job = mgr.submit(session="mySession", run_id="run-001", timeout=180)
 
-status = mgr.status(job)          # poll this; it is persisted locally/remotely
+status = mgr.status(job)          # inspect the existing job
 print(status)
 print(mgr.log(job, lines=80))</code></pre>
         </div>
@@ -85,6 +86,22 @@ print(mgr.log(job, lines=80))</code></pre>
           <span class="callout-title">No automatic resubmission</span>
           <p>A lost connection is an unknown outcome. Reconcile the existing job before you decide anything. Submitting the same run again can duplicate the work.</p>
         </div>
+
+        <h2 id="watch">Watch a Spectre run</h2>
+        <p>Enable <strong>Task watcher</strong> and give <code>virtuoso_bridge_watch_submit</code> the logs of an existing run. This observes the simulation; it does not launch it. For a capacity check instead, use <code>wait_for_resource</code> with a predicate and a required number of consecutive matches.</p>
+        <div class="code-card">
+          <header><span>Monitor two parallel runs</span><span>JSON</span></header>
+          <pre><code>{
+  "kind": "wait_for_simulation", "extractor": "spectre",
+  "runs": [
+    { "name": "TT", "log": "/scratch/tt/spectre.out" },
+    { "name": "SS", "log": "/scratch/ss/spectre.out" }
+  ]
+}</code></pre>
+        </div>
+        <p>Use 1–16 unique absolute remote log paths and distinct run names. Each run can also supply <code>startFile</code> (Unix epoch seconds or milliseconds) and <code>exitFile</code> (integer exit code). With an exit file, success requires a zero exit code. A 100% progress marker alone is not a verdict.</p>
+        <p>Report each run’s phase, progress and ETA when available. The parallel ETA uses the longest remaining time and is absent if any estimate is missing. After submission, keep the task ID and end the turn rather than polling. When notified, read the completion brief and acknowledge it after handling it. Cancelling the watch stops observation only, not the remote job.</p>
+        <p>Using MCP? See <a href="runtime.html#mcp-server">Codex routing</a> to send a notification to a specific thread.</p>
 
         <h2 id="dialogs">Dialogs</h2>
         <p>Inspection and guard are existing APIs. Inspect read-only first, then prepare a close ticket for the window you mean.</p>

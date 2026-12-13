@@ -61,7 +61,7 @@
         <p class="hero-meta">
           <span><b>一键</b>部署</span>
           <span><b>多会话</b>互通运行时</span>
-          <span><b>4</b> 个工具</span>
+          <span><b>DSH</b> + MCP</span>
           <span><b>MIT</b> 许可</span>
         </p>
       </div>
@@ -174,12 +174,13 @@
       <div class="section">
         <div class="section-head">
           <div>
-            <p class="section-kicker">四个工具，一个 bridge</p>
+            <p class="section-kicker">DSH 核心工具</p>
             <h2>智能体需要的都有，<br>无需猜测。</h2>
           </div>
           <p>
-            工具注册在 Host 端，profile 内每个会话都能用。长任务变成 job；过大的答案写成文件，
-            智能体可以自己读或 grep。
+            在 DSH 中可以直接调用这些工具。仿真耗时较长时，可让任务监控器报告进度，在运行结束时唤醒智能体。
+            其他客户端可通过<a href="getting-started.zh-CN.html#mcp">本地 MCP 服务器</a>接入。
+            两种接口默认使用混合模式，可分别设置。
           </p>
         </div>
         <div class="card-grid two">
@@ -222,7 +223,7 @@ virtuoso_bridge_setup action=diagnose</pre>
           <h2>先读状态，<br>再动手。</h2>
         </div>
         <p>
-          插件刻意不做第二个 runner、job store、dialog manager 或调度器，只把 bridge 暴露出来，逻辑都在 bridge 里。
+          调用前先确认目标 Virtuoso 实例。执行后对照返回值和 CIW 消息，再决定是否重试修改。
         </p>
       </div>
       <div class="card-grid four">
@@ -301,7 +302,7 @@ virtuoso_bridge_api({
         <a class="card" href="agent-tools.zh-CN.html">
           <span class="card-num">03 · API</span>
           <h3>智能体工具</h3>
-          <p>四个工具的全部动作与参数，以及智能体拿到的返回结构。</p>
+          <p>在 DSH 或 MCP 中选择工具、查询参数并管理监控任务。</p>
           <span class="card-link">阅读 →</span>
         </a>
         <a class="card" href="workflows.zh-CN.html">

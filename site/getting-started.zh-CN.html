@@ -50,6 +50,7 @@
           <li><a href="#source-modes">选择来源模式</a></li>
           <li><a href="#first-connection">保存连接并启动</a></li>
           <li><a href="#verify">验证首次运行</a></li>
+          <li><a href="#mcp">连接 MCP 客户端</a></li>
           <li><a href="#next-steps">后续步骤</a></li>
         </ol>
       </aside>
@@ -247,6 +248,15 @@ git submodule update --init virtuoso-bridge-lite</code></pre>
           <span class="callout-title">不要在启动中途读取状态</span>
           <p>带 <code>waitMs</code> 的 <code>status</code> 会等进行中的启动落定，或等到预算耗尽。启动后的下一步通常就是这种带等待的 <code>status</code>，而不是 sleep。</p>
         </div>
+
+        <h2 id="mcp">连接 MCP 客户端（可选）</h2>
+        <p>如果只使用 DSH 会话，可以跳过这一步。要让同一台机器上的其他客户端接入，请在 Virtuoso Bridge 中打开 <strong>MCP 服务器</strong>卡片。</p>
+        <ol>
+          <li>启用服务器。卡片显示正在监听后，复制卡片上的 Streamable HTTP 地址。默认地址是 <code>http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp</code>。请以卡片显示的端口为准，不要使用浏览器中 DSH 页面的端口。</li>
+          <li>首次验证时，签发一枚专用令牌，工具配置选 <code>readonly</code>，授权范围选 <code>readOnly</code>。将令牌保存在客户端的安全 Bearer 令牌设置中，不要写进提示词。</li>
+          <li>新建会话，列出工具。调用 <code>vbridge_status</code> 检查连接和运行时。混合模式下，向 <code>vbridge_describe</code> 传入 <code>{}</code>，可查看该令牌还能使用哪些操作。</li>
+        </ol>
+        <p><strong>原来使用的是 GUI 地址？</strong>只需更换一次地址，仍然有效的令牌可以继续使用。Host 重启后，用相同的地址和令牌新建 MCP 会话，不要复用旧会话 ID。</p>
 
         <h2 id="next-steps">后续步骤</h2>
         <p>接着读 <a href="connections.zh-CN.html">连接与凭据</a>，了解字段和主机密钥信任；读 <a href="agent-tools.zh-CN.html">智能体工具</a>，了解工具能力。<a href="runtime.zh-CN.html">运行时</a> 一章讲状态与架构。</p>

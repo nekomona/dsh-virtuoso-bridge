@@ -50,6 +50,7 @@
           </li>
           <li><a href="#host-keys">Host keys and trust</a></li>
           <li><a href="#credentials">Credentials and authentication</a></li>
+          <li><a href="#broker">Shared SSH commands</a></li>
           <li><a href="#deploy">Daemon deployment</a>
             <ol>
               <li><a href="#deploy-conflicts">Conflicts</a></li>
@@ -221,8 +222,12 @@
             </tbody>
           </table>
         </div>
-        <p>A stored token is shown as stored and can be cleared. Its value is never read back, and the same rule holds for the panels, tools and logs.</p>
+        <p>The connection editor shows whether a daemon token is stored and lets you clear it. MCP bearer tokens are separate: manage them on the MCP card. Both kinds survive a DSH restart. Each has its own credential record, even for imported IDs that differ only by punctuation.</p>
         <p>Credential isolation is deliberate. The plugin never copies the user's <code>~/.virtuoso-bridge/.env</code>. Every Python helper is isolated from it with the plugin's empty runtime env file before <code>virtuoso_bridge</code> is imported. Helpers start from the plugin venv with <code>-E -s</code> and inherit no <code>PYTHONPATH</code>/<code>PYTHONHOME</code>/<code>VIRTUAL_ENV</code> and no ambient <code>VB_*</code> values. The venv probe refuses to report ready when <code>virtuoso_bridge</code> comes from outside the plugin venv, except an explicitly configured editable local checkout.</p>
+
+        <h2 id="broker">Shared SSH commands</h2>
+        <p>To reuse SSH sessions for API calls, scripts and resource probes, select <strong>SSH backend → paramiko</strong>, save and restart the runtime. Existing OpenSSH profiles stay on OpenSSH. Resource watches can run without a Virtuoso instance.</p>
+        <p>Workdir sub-instances of one saved connection share a local command broker. It opens a separate SSH session per destination, subject to the channel limit. Two saved connections never share a broker, even on the same host. The daemon tunnel is independent. See <a href="troubleshooting.html#ssh">how to check reuse</a>.</p>
 
         <h2 id="deploy">Daemon deployment</h2>
         <p><strong>Deploy daemon setup</strong> prepares and uploads the generated account bootstrap. It does not start a tunnel, start or connect a daemon, or load SKILL. After it succeeds, copy the returned line and load it in the intended idle CIW:</p>

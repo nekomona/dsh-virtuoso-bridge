@@ -138,6 +138,7 @@
         <p>A crashed process can leave an orphaned forward behind. The plugin finds it from the virtuoso-bridge state file and its own tunnel record. <code>orphans</code> lists them, <code>stop_orphan</code> stops one, and the runtime panel exposes the same control.</p>
 
         <h2 id="tunnel">The Host-owned tunnel</h2>
+        <p>Bridge clients and watch probes can share Paramiko SSH transports through the SSH broker. The GUI’s connection test resets broker sessions to test a fresh connection. This transport reuse is separate from the OpenSSH port forward below.</p>
         <p>The Host opens the SSH forward for fixed-port remote connections. It does not leave that job to the Python sidecar, which would start a free-running <code>ssh.exe</code>. Owning the child gives the plugin its readiness signal, its port choice and a single forward that every helper adopts. The rest of this section describes that design.</p>
 
         <h3 id="tunnel-child">The ssh child</h3>
@@ -176,7 +177,7 @@
           <li><strong>Connection pills</strong>, on the same line as <strong>Last used</strong>: one per server the agent has connected to. A server inactive for more than 10 minutes turns gray. After 30 minutes it leaves the pills only, and the agent row remains.</li>
           <li><strong>Storage</strong>: a one-line size and free-space summary. The full path, size and clear list live on the configuration page.</li>
         </ul>
-        <p>A single click toggles an agent's history. A double-click opens that DSH session in the main view.</p>
+        <p>Click an agent to expand its history. Double-click a DSH agent to open its conversation. MCP sessions have their own expandable tool history, including recent closed sessions. A call routed through a hybrid tool appears once, not once per dispatch layer.</p>
 
         <h3 id="composer">Composer control</h3>
         <p>The composer control is the VB mark plus a status dot, with no text. It is green when connected, yellow when waiting or blocked, and red on error. It breathes green while a call for that session is running. The control is absent while the Session has no active runtime (running, waiting, starting or connecting), so a Session without a bridge keeps the composer clean.</p>
@@ -187,24 +188,28 @@
         <div class="callout callout-warn"><span class="callout-title">Keep the loopback bind</span><p>Binding the Web server to a non-loopback address widens exposure of the whole DSH UI, not just this endpoint. Keep the default loopback bind. Reload the page after upgrading the plugin so the browser uses the current bundle.</p></div>
 
         <h3 id="mcp-server">MCP server</h3>
-        <p>The <strong>MCP server</strong> card on the configuration page exposes the same managed runtime as a local Streamable HTTP endpoint for other agents. The endpoint is <code>http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp</code>.</p>
+        <p>The <strong>MCP server</strong> card exposes the managed runtime over Streamable HTTP on a separate loopback listener. Its saved port defaults to <code>32161</code> and authentication is independent of the DSH GUI. Replace old GUI-based URLs with the address on the card; keep the bearer token. Changing the port closes sessions and requires updating clients. After a Host restart, initialize a new session rather than reusing an old session ID.</p>
         <ol>
           <li>Open <strong>Virtuoso Bridge</strong> in the left sidebar and find <strong>MCP server</strong>.</li>
           <li>Press <strong>Enable</strong>, then choose a tool profile (<code>readonly</code>, <code>core</code>, <code>extended</code>) and an authorization scope (<code>readOnly</code>, <code>standard</code>, <code>admin</code>).</li>
-          <li>Press <strong>Create / rotate token</strong>. Copy the token and the generated client configuration now; the token is stored hashed and shown once.</li>
+          <li>Issue a named token and copy the generated client configuration. Settings store a hash; the DSH credentials service holds the secret. Expand the token settings to review its permissions.</li>
           <li>Paste the configuration into the MCP client. The <strong>Sessions</strong> list closes clients; the token buttons rotate or revoke access.</li>
         </ol>
         <pre><code>{
   "mcpServers": {
     "vbridge-dsh": {
       "type": "http",
-      "url": "http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp",
+      "url": "http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp",
       "headers": { "Authorization": "Bearer &lt;token&gt;" }
     }
   }
 }</code></pre>
         <p>A tool is listed only when both the profile and the scope allow it. The default is <code>core</code> with <code>readOnly</code>; <code>standard</code> grants code execution in the venv and CIW, and <code>admin</code> adds connection, trust, install and cache actions. The full reference is in the <a href="https://github.com/nekomona/dsh-virtuoso-bridge/blob/main/docs/mcp-server.md">MCP guide</a>.</p>
         <p>Issue <code>standard</code> and <code>admin</code> tokens only to trusted clients. When the profile permits, both can run Python and recurring simulation checkers with the plugin host’s OS permissions, without a DSH session sandbox or per-call approval. Use <code>readOnly</code> for inspection.</p>
+
+        <h4>Route a watch to Codex</h4>
+        <p>Enable Codex for a <code>core</code> or <code>extended</code> key with <code>standard</code> or <code>admin</code> scope. Leave the executable blank to search the bridge Host’s PATH, including native binaries behind npm launchers, or specify the absolute path to the native executable.</p>
+        <p>On each <code>vbridge_task_submit</code>, include <code>"wake": {"adapter":"codex","threadId":"&lt;thread UUID&gt;"}</code> to queue a message. Use the exact UUID allowed by the key if it pins a thread. Add <code>"resume": true</code> inside <code>wake</code> only if the key permits it. Without <code>wake</code> there is no Codex notification. If queuing fails, retrieve the brief through MCP rather than resubmitting the simulation.</p>
 
         <h2 id="isolation">Isolation</h2>
         <p>A runtime must not inherit what you or another bridge installation saved earlier. The plugin enforces that at the process boundary. The connection-side rules are in <a href="connections.html#credentials">Credentials and authentication</a>.</p>

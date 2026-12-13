@@ -138,6 +138,7 @@
         <p>进程崩溃可能留下一条孤儿转发。插件从 virtuoso-bridge 的状态文件和自己的隧道记录里找出它：<code>orphans</code> 列出这些转发，<code>stop_orphan</code> 停止其中一条，运行时面板也给出同样的控件。</p>
 
         <h2 id="tunnel">Host 托管的隧道</h2>
+        <p>bridge 客户端与监测探针可通过 SSH broker 复用 Paramiko SSH 连接。界面上的连接测试会重置 broker 会话，用新连接进行验证。这种复用与下文的 OpenSSH 端口转发相互独立。</p>
         <p>固定端口的远程连接，SSH 转发由 Host 自己打开，不交给 Python sidecar —— 交给 sidecar 就多出一个不受管的 <code>ssh.exe</code>。只有自己持有子进程，插件才能拿到就绪信号、选定本地端口，并让所有 helper 共用同一条转发。本节讲的就是这个设计。</p>
 
         <h3 id="tunnel-child">ssh 子进程</h3>
@@ -176,7 +177,7 @@
           <li><strong>连接 pill</strong>：与 <strong>最近使用</strong> 同一行，这个智能体连接过的每个服务器各一个。不活跃超过 10 分钟就变灰。超过 30 分钟只从 pill 里移除，智能体行仍然保留。</li>
           <li><strong>存储</strong>：一行显示大小与剩余空间摘要。完整路径、大小和清理列表在配置页。</li>
         </ul>
-        <p>单击展开或折叠智能体 history。双击在主视图里打开对应的 DSH 会话。</p>
+        <p>单击展开智能体的调用记录，双击 DSH 智能体打开对应会话。MCP 会话也有独立、可展开的工具记录，包括近期关闭的会话。通过混合工具分派的调用只计一次，不会按分派层数重复统计。</p>
 
         <h3 id="composer">Composer 控件</h3>
         <p>Composer 控件是 VB 图标加一个状态点，没有文字。已连接时是绿色，等待或阻塞时是黄色，出错时是红色。会话有调用正在执行时，状态点呼吸绿色。Session 没有活动运行时（running、waiting、starting 或 connecting）时，这个控件不显示，没有 bridge 的 Session 输入框保持简洁。</p>
@@ -187,24 +188,28 @@
         <div class="callout callout-warn"><span class="callout-title">保持回环绑定</span><p>把 Web server 绑到非回环地址，暴露的不只是这个端点，而是整个 DSH 界面。保持默认的回环绑定。升级插件后刷新页面，让浏览器用上当前 bundle。</p></div>
 
         <h3 id="mcp-server">MCP 服务器</h3>
-        <p>配置页上的 <strong>MCP 服务器</strong> 卡片把同一个托管运行时以本地 Streamable HTTP 端点提供给其他 agent。端点为 <code>http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp</code>。</p>
+        <p>配置页的 <strong>MCP 服务器</strong> 卡片通过独立的回环监听器提供托管运行时，使用 Streamable HTTP。端口默认是 <code>32161</code>，保存后持续生效，认证独立于 DSH 界面。把旧的 GUI 地址换成卡片上的地址，继续使用原有的 Bearer 令牌。改端口会关闭现有会话，客户端也要更新地址。Host 重启后请重新初始化会话，不要复用旧会话 ID。</p>
         <ol>
           <li>在左侧栏打开 <strong>Virtuoso Bridge</strong>，找到 <strong>MCP 服务器</strong>。</li>
           <li>按 <strong>启用</strong>，然后选择工具集（<code>readonly</code>、<code>core</code>、<code>extended</code>）和授权范围（<code>readOnly</code>、<code>standard</code>、<code>admin</code>）。</li>
-          <li>按 <strong>创建 / 轮换令牌</strong>。立即复制令牌和生成的客户端配置；服务端只保存哈希，令牌只显示一次。</li>
+          <li>签发具名令牌并复制生成的客户端配置。设置中保存哈希，令牌原文由 DSH 凭据服务保管。展开令牌设置即可查看权限。</li>
           <li>把配置粘贴到 MCP 客户端。<strong>会话</strong> 列表可以关闭客户端，令牌按钮可以轮换或撤销授权。</li>
         </ol>
         <pre><code>{
   "mcpServers": {
     "vbridge-dsh": {
       "type": "http",
-      "url": "http://127.0.0.1:&lt;dsh-port&gt;/__dsh/virtuoso-bridge/mcp",
+      "url": "http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp",
       "headers": { "Authorization": "Bearer &lt;token&gt;" }
     }
   }
 }</code></pre>
         <p>只有工具集和授权范围都允许的工具才会出现在 <code>tools/list</code> 中。默认是 <code>core</code> + <code>readOnly</code>；<code>standard</code> 允许在 venv 和 CIW 中执行代码，<code>admin</code> 还允许连接、信任、安装和缓存操作。完整说明见 <a href="https://github.com/nekomona/dsh-virtuoso-bridge/blob/main/docs/mcp-server.md">MCP 指南</a>。</p>
         <p>请仅向可信客户端发放 <code>standard</code> 或 <code>admin</code> 令牌。工具集允许时，两者均可运行 Python 和周期性仿真检查脚本，使用插件宿主的系统权限，不继承 DSH 会话的文件沙箱和逐次审批。仅查看信息请使用 <code>readOnly</code>。</p>
+
+        <h4>把监测通知发到 Codex</h4>
+        <p>为工具集是 <code>core</code> 或 <code>extended</code>、权限是 <code>standard</code> 或 <code>admin</code> 的令牌启用 Codex。可执行文件路径留空时，会在 bridge Host 的 PATH 中查找原生程序，包括 npm 启动器对应的二进制文件。也可填写原生程序的绝对路径。</p>
+        <p>每次调用 <code>vbridge_task_submit</code> 时，加入 <code>"wake": {"adapter":"codex","threadId":"&lt;线程 UUID&gt;"}</code> 即可向指定线程发送排队消息。令牌若绑定了线程，UUID 必须完全匹配。仅当令牌授权恢复线程时，才可在 <code>wake</code> 内加入 <code>"resume": true</code>。省略 <code>wake</code> 就不会通知 Codex。消息入队失败时，通过 MCP 取回简报，不要重新提交仿真。</p>
 
         <h2 id="isolation">隔离</h2>
         <p>运行时不能继承你或另一套 bridge 安装早先保存的内容。插件在进程边界上强制这一点。连接侧的规则见 <a href="connections.zh-CN.html#credentials">凭据与认证</a>。</p>

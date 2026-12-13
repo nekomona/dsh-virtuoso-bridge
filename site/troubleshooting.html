@@ -59,6 +59,7 @@
             </ol>
           </li>
           <li><a href="#ssh">SSH and backends</a></li>
+          <li><a href="#mcp">MCP listener and streams</a></li>
           <li><a href="#paths">Paths and scratch root</a></li>
           <li><a href="#ciw-missing">Missing CIW block</a></li>
           <li><a href="#security">Security</a></li>
@@ -150,6 +151,17 @@
           <li><code>identityFile</code> writes a per-connection SSH config that includes your own config. Otherwise, authentication uses the system <code>ssh</code> configuration, agent and keys.</li>
           <li>A local connection (<code>localhost</code>, <code>127.0.0.1</code>, <code>::1</code>) skips SSH and uses the local bridge token file, exactly like virtuoso-bridge local mode.</li>
           <li>Host-key preflight and the SSH test target the primary <code>host</code>. In a split topology, trust the additional role-host keys through your own <code>ssh</code>/known_hosts first.</li>
+        </ul>
+
+        <p><strong>Repeated SSH logins.</strong> On the connection card, <code>commandBroker</code> state <code>ready</code> means the local broker is listening, not that SSH authenticated. Watch successive samples about five seconds apart: for one busy destination, <code>calls</code> should rise while <code>connections</code> stays steady. The tunnel and explicit tests can log in separately. Sessions retire after ten idle minutes.</p>
+        <p><strong>Stale session.</strong> For remote Paramiko connections, the GUI <strong>Test</strong> resets broker sessions before probing. You can dismiss the result. The agent's <code>test_connection</code> does not request that reset. If the broker exited, restart affected runtimes. Check the remote outcome before retrying an interrupted command.</p>
+
+        <h2 id="mcp">MCP listener and streams</h2>
+        <p>Use the listening URL shown on the intended profile's MCP card, normally <code>http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp</code>. Replace old GUI URLs but keep the issued bearer token. After a host restart, initialize a new session rather than reusing the session ID.</p>
+        <ul>
+          <li><strong>Connection refused:</strong> check that MCP is enabled and listening. For a port conflict, enter an unused port (1024–65535) on the card and press Enter. This closes sessions. Update clients only after the card confirms the new listener; never send credentials to a guessed port.</li>
+          <li><strong>HTTP 401:</strong> verify the URL, issuing profile and <code>Authorization: Bearer</code> header before rotating a token. GUI login does not authenticate MCP.</li>
+          <li><strong>GET returns 405:</strong> the task watcher is unavailable or this session does not use task handles. Continue tool calls by POST without reconnecting. A supported event stream sends HTTP 200 headers immediately and may stay quiet until a task changes.</li>
         </ul>
 
         <h2 id="paths">Paths and scratch root</h2>

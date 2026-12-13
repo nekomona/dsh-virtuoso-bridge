@@ -59,6 +59,7 @@
             </ol>
           </li>
           <li><a href="#ssh">SSH 与后端</a></li>
+          <li><a href="#mcp">MCP 监听与事件流</a></li>
           <li><a href="#paths">路径与暂存根目录</a></li>
           <li><a href="#ciw-missing">缺少 CIW 块</a></li>
           <li><a href="#security">安全</a></li>
@@ -150,6 +151,17 @@
           <li><code>identityFile</code> 会为每条连接生成一份 SSH 配置，其中也包含你自己的配置。其余情况，认证走系统的 <code>ssh</code> 配置、agent 和密钥。</li>
           <li>本地连接（<code>localhost</code>、<code>127.0.0.1</code>、<code>::1</code>）跳过 SSH，直接用本地 bridge token 文件，与 virtuoso-bridge 本地模式一致。</li>
           <li>主机密钥预检和 SSH 测试针对主 <code>host</code>。拆分拓扑里，先用你自己的 <code>ssh</code>/known_hosts 信任额外的角色主机密钥。</li>
+        </ul>
+
+        <p><strong>SSH 反复登录。</strong>连接卡片上 <code>commandBroker</code> 的 <code>ready</code> 只表示本地代理已监听，不代表 SSH 认证成功。间隔约五秒对比计数：持续访问同一目标时，<code>calls</code> 应增加，<code>connections</code> 应保持稳定。隧道和显式连接测试可能单独登录。会话空闲十分钟后会关闭。</p>
+        <p><strong>旧会话失效。</strong>对于远程 Paramiko 连接，界面的<strong>测试</strong>会先重置代理会话再探测。测试结果可以关闭。智能体的 <code>test_connection</code> 不请求重置。如果代理已退出，请重启受影响的运行时。命令中断后，先核实远端执行结果再重试。</p>
+
+        <h2 id="mcp">MCP 监听与事件流</h2>
+        <p>使用目标配置档的 MCP 卡片显示的已监听地址，通常是 <code>http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp</code>。替换旧的 GUI 地址即可，保留原 bearer token。宿主重启后请重新初始化会话，不要复用旧会话 ID。</p>
+        <ul>
+          <li><strong>连接被拒绝：</strong>确认 MCP 已启用并正在监听。若端口冲突，在卡片中输入空闲端口（1024–65535）并按回车。此操作会关闭现有会话。等卡片确认新地址已监听后再更新客户端，切勿向猜测的端口发送凭据。</li>
+          <li><strong>HTTP 401：</strong>先检查地址、签发 token 的配置档和 <code>Authorization: Bearer</code> 请求头，再考虑更换 token。登录 GUI 不能代替 MCP 认证。</li>
+          <li><strong>GET 返回 405：</strong>任务监视器不可用，或当前会话不使用任务句柄。继续通过 POST 调用工具，无需重连。支持事件流时，服务会立即发送 HTTP 200 响应头，之后可能直到任务变化才有消息。</li>
         </ul>
 
         <h2 id="paths">路径与暂存根目录</h2>
