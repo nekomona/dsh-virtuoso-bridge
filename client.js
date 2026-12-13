@@ -2024,6 +2024,7 @@ window.__ModuleLoader__.load({
         const restart = () => invoke('runtime.restart', { connection: connection.id, subInstance: subInstanceId, waitMs: 15000 })
         const test = async () => {
           const result = await invoke('connection.test', {
+            resetBroker: true,
             connection: connection.id,
             subInstance: subInstanceId,
             runtime: runtime?.id,
@@ -2273,6 +2274,7 @@ window.__ModuleLoader__.load({
             ? h('div', { className: 'vb-hint' }, label('conn.tunnelLostHint'))
             : null,
           h(HostKeyPrompt, { connection, pending, busy, invoke, subInstanceId }),
+          testInfo ? h(Button, { onClick: () => setTestInfo(null) }, label('deploy.dismiss')) : null,
           testInfo && !testInfo.ok
             ? h('div', { className: 'vb-error' }, `SSH test: ${testInfo.detail || 'failed'}`)
             : testInfo?.ok
@@ -4280,7 +4282,8 @@ window.__ModuleLoader__.load({
           setDraftInstances((current) => (current ? { ...current, selected: row } : current))
         }
         const testConnection = async (connection) => {
-          const result = await invoke('connection.test', { connection: connection.id })
+          setTestResults(current => ({ ...current, [connection.id]: null }))
+          const result = await invoke('connection.test', { connection: connection.id, resetBroker: true })
           if (result) setTestResults((current) => ({ ...current, [connection.id]: result }))
         }
         const deployDaemon = async (connection, replace = false) => {
@@ -4320,7 +4323,7 @@ window.__ModuleLoader__.load({
             // Clipboard access is optional.
           }
         }
-        const renderTestResult = (result) => {
+        const renderTestResult = (result, id) => {
           if (!result) return null
           const checks = result.checks || {}
           const rows = []
@@ -4392,7 +4395,10 @@ window.__ModuleLoader__.load({
           return h(
             'div',
             { className: 'vb-card flat' },
-            h('div', { className: result.ready ? 'vb-ok' : 'vb-error' }, summary),
+            h('div', { className: 'vb-row vb-between vb-wrap' },
+              h('div', { className: result.ready ? 'vb-ok' : 'vb-error' }, summary),
+              h(Button, { onClick: () => setTestResults(current => ({ ...current, [id]: null })) }, label('deploy.dismiss')),
+            ),
             rows,
             result.pendingHostKey?.unknown?.length
               ? h('div', { className: 'vb-error' }, label('test.hostKey'))
@@ -4608,7 +4614,7 @@ window.__ModuleLoader__.load({
                       `${connection.user ? `${connection.user}@` : ''}${connection.host}:${connection.autoSessions ? 'auto' : connection.port}${connection.remoteWorkDir ? ` · ${connection.remoteWorkDir}` : ''}`,
                     ),
                     testResults[connection.id]
-                      ? renderTestResult(testResults[connection.id])
+                      ? renderTestResult(testResults[connection.id], connection.id)
                       : null,
                     conflict?.connectionId === connection.id
                       ? h(

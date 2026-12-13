@@ -114,6 +114,26 @@ class PoolTests(unittest.TestCase):
         self.assertEqual(self.pool.stats()['connections'], 2)
         self.assertEqual(self.pool.stats()['backoffs'], 8)
 
+    def test_reset_clears_backoff_and_drains_inflight(self):
+        self.run_cmd()
+        failed, = self.backends
+        failed.close()
+        failed.auth.side_effect = OSError('denied')
+        with self.assertRaises(OSError):
+            self.run_cmd()
+        self.pool.reset()
+        self.assertEqual(self.pool.stats()['failures'], 0)
+        self.run_cmd()
+        active = self.backends[-1]
+        def reset(_):
+            self.pool.reset()
+            self.run_cmd()
+            self.assertIsNot(active, self.backends[-1])
+            self.assertIsNotNone(active._target_client)
+        active.execute.side_effect = reset
+        self.run_cmd()
+        self.assertIsNone(active._target_client)
+
     def test_idle_sweep_and_close_never_interrupt_inflight(self):
         self.run_cmd()
         backend, = self.backends
