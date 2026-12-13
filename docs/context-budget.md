@@ -11,6 +11,8 @@ Hybrid exposes seven native tools. Runtime (including status), script, API, setu
 - `virtuoso_bridge_watch_manage`: `action` is `list`, `status`, `cancel`, `briefs` or `ack`. Example: `{"action":"status","task":"task_123"}`. For acknowledgement include `brief` and `lease` after acting on the brief.
 - `virtuoso_bridge_watch_admin`: `action` is `sweep`, `notify_show` or `notify_run`.
 
+Send only the fields for the selected action. For clients that fill the entire schema, these two tools ignore fields belonging to sibling actions. For example, `status` and `cancel` use `task` and optional `connection`, not `state`, `limit`, `leaseMs`, `brief` or `lease`. `cancel` stops monitoring, not the remote job. `list` accepts a limit of 1–50; `briefs` accepts a lease of 1,000–3,600,000 ms. Omit optional identifiers rather than sending blanks. Invalid action arguments raise a tool error before any ledger access. This projection does not apply to scripts, watch submission or runtime configuration.
+
 The `virtuoso-bridge` skill provides guidance on demand. Keep full mode for automation requesting the original watch names. The native design preserves existing permission checks, script/API cards and timeouts; it trades some potential savings for direct typed calls.
 
 ## MCP
@@ -39,7 +41,7 @@ Run `node scripts/bench-context.mjs` from the repository. Sizes count serialized
 
 | Interface | Full chars | Hybrid chars | Reduction |
 |---|---:|---:|---:|
-| DSH | 14,532 | 6,488 | 55.4% |
+| DSH | 14,590 | 6,645 | 54.5% |
 | MCP readonly/readOnly | 4,131 | 2,280 | 44.8% |
 | MCP core/readOnly | 6,533 | 3,321 | 49.2% |
 | MCP core/standard | 16,331 | 5,094 | 68.8% |

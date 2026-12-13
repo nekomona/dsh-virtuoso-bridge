@@ -96,18 +96,51 @@ test('watch groups preserve routing, origin, output, timeout and concurrency for
   }
 })
 
+test('fully populated watch calls project sibling fields before validation and dispatch exactly once', async () => {
+  const { tools, manager } = harness()
+  const calls = []
+  manager.watcher = new Proxy({}, { get: (_, method) => input => { calls.push([method, input]); return { ok: true } } })
+  const all = { connection: 'example-connection', state: 'watching', limit: 1, task: 'task_test', leaseMs: 60000, brief: '', lease: '' }
+  const target = { connection: all.connection, task: all.task }
+  const tool = tools.watch_manage
+  assert.equal(tool.parameters.properties.limit.minimum, undefined)
+  assert.equal(tool.parameters.properties.leaseMs.minimum, undefined)
+  for (const [action, override, method, expected, safe] of [
+    ['cancel', {}, 'cancel', target, false],
+    ['cancel', { state: 'cancelled' }, 'cancel', target, false],
+    ['status', { limit: 0, leaseMs: 0 }, 'status', target, true],
+    ['list', {}, 'list', { connection: 'example-connection', state: 'watching', limit: 1 }, true],
+    ['briefs', {}, 'claim', { ...target, owner: 'session', leaseMs: 60000 }, false],
+    ['ack', { brief: 'b', lease: 'l' }, 'ack', { connection: 'example-connection', briefId: 'b', leaseId: 'l' }, false],
+  ]) {
+    const input = Object.freeze({ ...all, ...override, action })
+    assert.equal(tool.isConcurrencySafe(input), safe)
+    assert.equal((await tool.execute(input, exec)).ok, true)
+    assert.deepEqual(calls.splice(0), [[method, expected]])
+  }
+  await tools.watch_admin.execute({ action: 'notify_show', connection: '' }, exec)
+  assert.deepEqual(calls, [['notifierStatus', undefined]])
+})
+
 test('grouped watch operations reject invalid arguments before touching a ledger', async () => {
   const { manager, tools } = harness('hybrid')
   let touched = false
   manager.watcher = new Proxy({}, { get() { touched = true } })
   for (const args of [
     { action: 'cancel' }, { action: 'status', task: 123 }, { action: 'ack', brief: 'b' },
-    { action: 'list', state: 'invalid' }, { action: 'list', limit: 1.5 }, { action: 'list', lease: 'x' },
+    { action: 'list', state: 'invalid' }, { action: 'list', limit: 1.5 }, { action: 'list', typo: 'x' },
+    { action: 'list', limit: 0 }, { action: 'list', limit: 51 }, { action: 'briefs', leaseMs: 999 },
+    { action: 'briefs', leaseMs: 3600001 }, { action: 'cancel', task: '  ' }, { action: 'status', task: '' },
+    { action: 'ack', brief: '', lease: 'l' }, { action: 'ack', brief: 'b', lease: ' ' },
+    { action: 'cancel', task: 't', connection: '' }, { action: 'briefs', task: ' ' },
+    { action: 'cancel', task: 't', code: 'x' }, { action: 'list', constructor: 'x' },
     { action: 'constructor' }, { action: 'notify_run' }, { action: 'submit', code: 'x' },
   ]) {
     assert.equal(tools.watch_manage.isConcurrencySafe(args), false)
-    assert.equal((await tools.watch_manage.execute(args, exec)).ok, false)
+    await assert.rejects(tools.watch_manage.execute(args, exec), /requires|Unknown|Invalid|Expected/)
   }
-  assert.equal((await tools.watch_admin.execute({ action: 'sweep', task: 't' }, exec)).ok, false)
+  await assert.rejects(tools.watch_admin.execute({ action: 'sweep', task: 't' }, exec), /Unknown admin field/)
+  await assert.rejects(tools.watch_admin.execute({ action: 'sweep', connection: '' }, exec), /Invalid connection/)
+  await assert.rejects(tools.watch_admin.execute({ action: 'notify_run', connection: ' ' }, exec), /Invalid connection/)
   assert.equal(touched, false)
 })
