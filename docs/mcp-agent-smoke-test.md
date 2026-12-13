@@ -1,0 +1,16 @@
+# Independent agent test: Virtuoso Bridge over MCP
+
+**Operator setup:** Use a clean test profile, enable the MCP server, and issue a dedicated `readonly` / `readOnly` token. Configure the third-party client's streamable HTTP connection using the endpoint shown by the dashboard and its secure bearer-token setting. Do not paste the secret into a prompt, report, or tracked file. Start a fresh client session. Use an empty or non-sensitive test account; the checks need no Cadence runtime. Revoke the token when done.
+
+## Prompt to give the agent
+
+Test the configured Virtuoso Bridge server using only your native MCP client. Do not substitute built-in DSH tools, direct HTTP, shell, Python, or a simulated response. Do not start, stop, connect to or modify a runtime, run scripts, submit watches, read credentials, or change any settings. If the server is missing or authentication fails, report the exact stage and sanitized error; do not try other credentials.
+
+1. Record client/version and the MCP server identity. Initialize a fresh session and list its tools **once**. Use the cached catalog for the rest of this test. Ignore client-added server prefixes when comparing names. If you cannot observe the raw catalog, say so.
+2. Call `vbridge_status` with `{"sections":["runtime"]}`. Confirm a successful response and the expected read-only access. An empty runtime list is valid. Do not report any runtime details. Call it again with `{"help":"watch"}` and check that guidance, not live state, is returned.
+3. **Hybrid (default):** expect `vbridge_describe` and `vbridge_call`, not a direct `vbridge_connections`. Call `vbridge_describe` with `{}`. Confirm `vbridge_connections` appears and `vbridge_start` does not. Request `{"operation":"vbridge_connections"}` and check the returned input schema. Invoke `vbridge_call` with `{"operation":"vbridge_connections","arguments":{}}`. Expect success with a connections list, possibly empty. Report only its count.
+4. Test validation without side effects: call `vbridge_call` with `{"operation":"vbridge_connections","arguments":{"unexpected":true}}`. Expect an invalid-arguments error. Request only the **schema** for `vbridge_start` using `vbridge_describe`; the read-only token must not receive it. Never invoke it. Distinguish client-side schema rejection from server errors.
+5. **Full fallback (separate operator-selected session):** expect `vbridge_connections` directly and no describe/call wrappers. Call `vbridge_connections` with `{}`. Compare the count, not the contents. If the operator did not supply this second session, mark fallback untested.
+6. Return a pass/fail/untested table with counts, mode, server/client versions, sanitized error codes, whether tools were refreshed, and any missing capabilities. If observable, report whether results contain both text and structured data, without reproducing either. Never include endpoints, tokens, server names, connection names, paths or command output.
+
+**Operator fallback check:** Clear “Use hybrid MCP tools” in the test dashboard, reconnect and repeat in full mode. Restore the test setting afterward. A previously initialized session retains its previous mode. A client that rejects generic nested argument objects may require full mode; record that as a compatibility finding, not a successful hybrid check.
