@@ -89,7 +89,7 @@ function createRenderer() {
     }
     out.types.push(node.type)
     if (typeof node.props?.onClick === 'function') {
-      out.buttons.push({ path, text: textOf(node), onClick: node.props.onClick })
+      out.buttons.push({ path, text: textOf(node), onClick: node.props.onClick, onDoubleClick: node.props.onDoubleClick, title: node.props.title })
     }
     ;(node.children ?? []).forEach((child, index) => walk(child, out, `${path}/${String(node.type)}[${index}]`))
   }
@@ -219,6 +219,36 @@ async function openEntry(h, label) {
   entry.onClick()
   return h.draw()
 }
+
+test('MCP rows show running calls, server pills and completed outcomes without native session links', async () => {
+  const agent = {
+    kind: 'mcp', sessionId: 'opaque-key', name: 'Lab key', client: 'Editor', calls: 3, active: true, live: true,
+    lastUsedAt: NOW, runtimes: { worker: 1, previous: 1 }, labels: [
+      { label: 'runtime.start', time: NOW, state: 'running', connectionId: 'lab' },
+      { label: 'script:check', time: NOW - 10, state: 'error', durationMs: 8, runtimeId: 'worker' },
+      { label: 'connection.list', time: NOW - 20, state: 'ok', durationMs: 0, connectionId: 'lab' },
+    ],
+  }
+  const h = await createHarness(stateWith([], [agent, AGENT]))
+  try {
+    const listed = await h.draw()
+    const rows = listed.buttons.filter(button => button.path.includes('AgentHistory'))
+    assert.equal(typeof rows[0].onDoubleClick, 'function')
+    const row = rows.find(button => button.text.includes('Lab key'))
+    assert.match(row.text, /MCP.*Lab key.*Editor.*active/)
+    assert.equal(row.onDoubleClick, undefined)
+    assert.equal(row.title, 'Lab key · Editor')
+    assert.doesNotMatch(listed.text, /opaque-key|script:check/)
+    assert.match(listed.text, /runtime.start\nrunning/)
+    for (const pill of ['lab', 'worker', 'previous']) assert.equal(listed.words.filter(word => word === pill).length, 1)
+    row.onClick()
+    const opened = await h.draw()
+    assert.match(opened.text, /script:check\nerror · 8 ms\nconnection.list\nsucceeded · 0 ms/)
+    assert.equal(opened.words.filter(word => word === 'runtime.start').length, 1)
+  } finally {
+    h.dispose()
+  }
+})
 
 test('an API call entry shows its arguments and its answer', async () => {
   const h = await createHarness(

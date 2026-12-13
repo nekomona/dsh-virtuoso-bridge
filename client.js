@@ -332,6 +332,7 @@ window.__ModuleLoader__.load({
       'setup.preflight': 'Refresh backends',
       'agents.empty': 'No agent has used a runtime yet.',
       'agents.inactive': 'inactive',
+      'agents.active': 'active',
       'agents.current': 'current',
       'agents.openHint': 'Double-click to open this session',
       'agents.calls': 'calls',
@@ -759,6 +760,7 @@ window.__ModuleLoader__.load({
       'backends.installExtra': '默认安装 Paramiko SSH 扩展',
       'agents.empty': '尚无智能体使用运行时。',
       'agents.inactive': '非活跃',
+      'agents.active': '活跃',
       'agents.current': '当前',
       'agents.openHint': '双击打开此会话',
       'agents.calls': '次调用',
@@ -2766,12 +2768,43 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function mcpServers(agent, runtimes, connections) {
+        const servers = new Map()
+        function add(runtimeId, connectionId, lastUsedAt) {
+          if (!runtimeId && !connectionId) return
+          const key = runtimeId ? `runtime:${runtimeId}` : `connection:${connectionId}`
+          if (servers.has(key)) return
+          const runtime = runtimeId && runtimes?.find((item) => item.id === runtimeId)
+          const connection = connections?.find((item) => item.id === connectionId)
+          const name = runtime ? [runtime.name, runtime.subInstanceName].filter(Boolean).join(' / ') : connection?.name || runtimeId || connectionId
+          servers.set(key, { key, name, lastUsedAt, gray: !agent.active })
+        }
+        for (const entry of agent.labels ?? []) add(entry.runtimeId, entry.connectionId, entry.time)
+        for (const id of Object.keys(agent.runtimes ?? {})) add(id, null, agent.lastUsedAt)
+        return [...servers.values()]
+      }
+
+      function McpHistoryItem({ item }) {
+        const state = item.state === 'ok' ? 'succeeded' : item.state
+        const duration = Number.isFinite(item.durationMs) ? ` · ${item.durationMs} ms` : ''
+        const title = [item.label, item.connectionId, item.runtimeId, relativeTime(item.time)].filter(Boolean).join(' · ')
+        return h('div', { className: 'vb-history-item', title },
+          h('div', { className: 'vb-history-head', style: { cursor: 'default' } },
+            state === 'running' ? h('span', { className: 'vb-op-pulse' }) : null,
+            h('span', { className: 'vb-history-label' }, item.label),
+            h('span', { className: 'vb-history-state', 'data-state': state }, stateLabel(state) + duration),
+          ),
+        )
+      }
+
       function AgentHistory(props) {
         const { agent, actions, sessionName, invoke, current, runtimes, onOpenSession } = props
         const [open, setOpen] = React.useState(false)
         const agentId = String(agent.sessionId)
         const isActive = agent.active !== undefined ? Boolean(agent.active) : Boolean(agent.live)
-        const serverEntries = (runtimes || [])
+        const mcp = agent.kind === 'mcp'
+        const displayName = mcp ? [agent.name, agent.client].filter(Boolean).join(' · ') || 'MCP' : sessionName(agentId)
+        const serverEntries = mcp ? mcpServers(agent, runtimes, props.connections) : (runtimes || [])
           .map((runtime) => {
             const usage = (runtime.agents || []).find((entry) => String(entry.sessionId) === agentId)
             if (!usage) return undefined
@@ -2791,16 +2824,17 @@ window.__ModuleLoader__.load({
           })
           .filter((entry) => entry && (entry.active || entry.age <= 30 * 60_000))
           .sort((left, right) => Number(right.active) - Number(left.active) || right.lastUsedAt - left.lastUsedAt)
-        const agentActions = actions.filter((action) => String(action.agentId || '') === agentId)
+        const agentActions = mcp ? (agent.labels ?? []).map((entry, index) => ({ ...entry, id: `${entry.time}:${index}` }))
+          : actions.filter((action) => String(action.agentId || '') === agentId)
         const running = agentActions.filter((action) => action.state === 'running')
-        const completed = agentActions
+        const completed = mcp ? agentActions.filter((entry) => entry.state !== 'running') : agentActions
           .filter((action) => action.state !== 'running')
           .sort((left, right) => (right.finishedAt ?? right.startedAt) - (left.finishedAt ?? left.startedAt))
           .slice(0, 20)
         // A label outlives the action it names only when that action left the
         // list; while the action itself is shown, it is the entry.
         const listedActionIds = new Set([...running, ...completed].map((action) => String(action.id)))
-        const apiHistory = (agent.labels ?? [])
+        const apiHistory = mcp ? [] : (agent.labels ?? [])
           .filter((entry) => !/^(script:|runtime\.|connection\.|setup\.|shell\.)/.test(String(entry.label || '')))
           .filter((entry) => !entry.actionId || !listedActionIds.has(String(entry.actionId)))
           .slice(0, 8)
@@ -2814,6 +2848,7 @@ window.__ModuleLoader__.load({
             api: true,
           }))
         const history = [...completed, ...apiHistory]
+        const renderItem = (item) => h(mcp ? McpHistoryItem : HistoryItem, { key: item.id, item, invoke })
         return h(
           'div',
           { className: `vb-agent-group${isActive ? '' : ' inactive'}${current ? ' current' : ''}` },
@@ -2823,15 +2858,16 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'vb-agent-head',
               'aria-expanded': open,
-              title: `${agentId} — ${label('agents.openHint')}`,
+              title: mcp ? displayName : `${agentId} — ${label('agents.openHint')}`,
               onClick: () => setOpen((value) => !value),
-              onDoubleClick: () => onOpenSession?.(agentId),
+              onDoubleClick: mcp ? undefined : () => onOpenSession?.(agentId),
             },
             h('span', { className: `vb-dot ${isActive ? 'running' : ''}` }),
-            h('span', { className: 'vb-agent-name', title: agentId }, sessionName(agentId)),
+            mcp ? h('span', { className: 'vb-agent-badge' }, 'MCP') : null,
+            h('span', { className: 'vb-agent-name', title: mcp ? displayName : agentId }, displayName),
             current ? h('span', { className: 'vb-agent-badge' }, label('agents.current')) : null,
             h('span', { className: 'vb-agent-count' }, `${agent.calls} ${label('agents.calls')}`),
-            isActive ? null : h('span', { className: 'vb-agent-status' }, label('agents.inactive')),
+            isActive && !mcp ? null : h('span', { className: 'vb-agent-status' }, label(isActive ? 'agents.active' : 'agents.inactive')),
             h('span', { className: 'vb-agent-chevron', 'aria-hidden': true }, open ? '▾' : '▸'),
           ),
           h(
@@ -2860,12 +2896,12 @@ window.__ModuleLoader__.load({
             ? h(
                 'div',
                 { className: 'vb-agent-ongoing' },
-                running.map((action) => h(HistoryItem, { key: action.id, item: action, invoke })),
+                running.map(renderItem),
               )
             : null,
           open
             ? history.length
-              ? h('div', { className: 'vb-history-list' }, history.map((item) => h(HistoryItem, { key: item.id, item, invoke })))
+              ? h('div', { className: 'vb-history-list' }, history.map(renderItem))
               : h('div', { className: 'vb-empty-history' }, label('history.noHistory'))
             : null,
         )
@@ -3103,6 +3139,9 @@ window.__ModuleLoader__.load({
         const currentSessionId = String(props?.sessionId || '')
         // An MCP session is identified by its token name and session id, never shortened.
         const mcpLabels = new Map()
+        for (const agent of agents) {
+          if (agent.kind === 'mcp') mcpLabels.set(String(agent.sessionId), agent.name || agent.client || 'MCP')
+        }
         for (const session of state.mcp?.sessions ?? []) {
           const name = String(session.label || session.id)
           mcpLabels.set(String(session.id), name)
@@ -3349,8 +3388,9 @@ window.__ModuleLoader__.load({
                       sessionName,
                       invoke,
                       runtimes,
+                      connections,
                       onOpenSession: openSession,
-                      current: String(agent.sessionId) === currentSessionId,
+                      current: agent.kind !== 'mcp' && String(agent.sessionId) === currentSessionId,
                     }),
                   ),
                 )

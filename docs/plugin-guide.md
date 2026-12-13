@@ -310,6 +310,15 @@ Contents:
   **Show brief**.
 - **Agent activity**: current session's agent pinned at top and highlighted.
   Each agent expands/collapses its own history. Running tools stay visible.
+  External sessions have an **MCP** badge, token name (if set) and client name.
+  Expand a row for its eight most recent completed tool calls, outcomes and
+  durations. A hybrid call shows its actual operation, not the `vbridge_call`
+  wrapper. Discovery via `vbridge_describe` counts; protocol negotiation,
+  tool listing and requests rejected before dispatch do not. MCP history
+  records no arguments or results. After disconnect the row becomes inactive
+  when the session closes or expires. Clients without a session are grouped
+  by issued token. History is bounded and in memory; restarting the host
+  clears it. The token card's **Activities** list still shows open sessions.
 - **Connection pills**: on the same line as **Last used**, each server the agent
   has connected to appears as a pill. An inactive server >10 minutes is gray;
   >30 minutes is omitted from the pills only. The agent row remains.
