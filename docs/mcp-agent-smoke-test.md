@@ -2,7 +2,7 @@
 
 **Operator:** Replace every `example-connection` below with the exact saved connection name before copying the prompt. Copy the Streamable HTTP endpoint from the current DSH MCP server card, not the GUI URL. Configure the client's secure bearer-token setting with a dedicated `readonly` profile / `readOnly` scope token. Never paste a token into the prompt, a report or a tracked file. Confirm that the intended `example-connection` runtime is already running. Open a fresh client session. Revoke temporary test credentials afterward.
 
-**After DSH reloads:** The GUI port can change. Check the configured endpoint against `http://127.0.0.1:<current-dsh-port>/__dsh/virtuoso-bridge/mcp` before testing. If initialization fails with a transport error and zero tools, verify the port with the operator before investigating SSH. Record any operator-approved session-only override separately from the saved configuration result. Do not scan ports or forward credentials to a guessed endpoint.
+**After DSH reloads:** The MCP listener is independent of the GUI. Its default URL is `http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp`. Confirm the card shows a listening endpoint before sending credentials; a profile can override this port. Migrate old GUI-based URLs once, keeping the existing token. After a host restart initialize a fresh session at the same URL. If initialization fails, distinguish connection refusal, port conflict and HTTP 401 from SSH failure. Do not scan ports or forward credentials to a guessed endpoint.
 
 ## Copy this prompt to the third-party agent
 

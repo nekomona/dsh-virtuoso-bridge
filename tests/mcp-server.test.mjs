@@ -331,7 +331,7 @@ test('a token is named by its owner, else by the first harness that connected, e
   server.dispose()
 })
 
-test('registerMcp installs the endpoint route on the web server', () => {
+test('disabled MCP registers neither a GUI route nor a listener', async () => {
   const routes = []
   const webServer = {
     getOrigin: () => 'http://127.0.0.1:2161',
@@ -341,13 +341,13 @@ test('registerMcp installs the endpoint route on the web server', () => {
     },
   }
   const manager = createFakeManager()
+  await manager.store.update({ mcp: { enabled: false } })
   const server = registerMcp({ ctx: { webServer }, manager, log: () => {}, version: 'test' })
-  assert.equal(routes.length, 1)
-  assert.equal(routes[0].path, '/__dsh/virtuoso-bridge/mcp')
-  assert.equal(routes[0].kind, 'prefix')
-  assert.equal(typeof routes[0].handler, 'function')
+  await server.ready
+  assert.equal(routes.length, 0)
+  assert.equal(server.summary().port, 32161)
+  assert.equal(server.endpoint(), undefined)
   server.dispose()
-  assert.equal(routes[0].disposed, true)
 })
 
 test('missing token configuration produces an actionable 401', async () => {

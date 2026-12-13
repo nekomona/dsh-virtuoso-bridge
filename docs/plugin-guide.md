@@ -517,8 +517,9 @@ a local Streamable HTTP MCP endpoint:
    brings it back later (the settings file keeps only the hash, the DSH
    credentials service keeps the secret).
 4. Paste the configuration into the MCP client. The endpoint is
-   `http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp` with an
-   `Authorization: Bearer <token>` header.
+   `http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp` by default with an
+   `Authorization: Bearer <token>` header. Use the port on the MCP card,
+   not the GUI port. Changing the port persists across reloads.
 5. The **Issued tokens** list at the bottom of the card is a grid with one line
    per token under shared headers: name, toolset, access, the token with its
    middle replaced by dots, then **Copy**, **Copy JSON** and **Invalidate**.

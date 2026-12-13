@@ -58,20 +58,11 @@ export function apply(ctx, config = {}) {
     // (and re-registered if it is replaced), instead of reading a one-shot
     // ctx.get() during this plugin's initial activation.
     ctx.inject(['webServer'], (webCtx) => {
-      mcp = registerMcp({ ctx: webCtx, manager, log, version: pkg.version })
-      manager.mcp = mcp
       http = registerHttp({ ctx: webCtx, manager, log })
       manager.dashboard = http
       webCtx.effect(
         () => () => {
           manager.dashboard = undefined
-          manager.mcp = undefined
-          try {
-            mcp?.dispose()
-          } catch {
-            // ignore
-          }
-          mcp = undefined
           try {
             http?.dispose()
           } catch {
@@ -91,6 +82,13 @@ export function apply(ctx, config = {}) {
       tools = registerTools({ ctx, manager, log, exposure: dshExposure })
       manager.credentials = ctx.get('credentials')
       await manager.init()
+      if (disposed) return
+      // Replacing the GUI service must not interrupt external MCP sessions.
+      mcp = registerMcp({ manager, log, version: pkg.version })
+      manager.mcp = mcp
+      await mcp.ready
+      if (disposed) return
+      manager.emit()
       try {
         skillDisposer = await registerBridgeSkill(ctx, manager, log, dshExposure)
       } catch (error) {
@@ -106,6 +104,7 @@ export function apply(ctx, config = {}) {
       if (disposed) return
       disposed = true
       log('info', 'host plugin unloading')
+      mcp?.dispose()
       try {
         tools?.dispose()
       } catch {

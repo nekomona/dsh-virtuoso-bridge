@@ -95,6 +95,7 @@ window.__ModuleLoader__.load({
       'mcp.scope.standard': 'Standard',
       'mcp.scope.admin': 'Admin',
       'mcp.endpoint': 'Endpoint',
+      'mcp.port': 'Fixed loopback port (1024–65535). Press Enter to apply and reconnect clients.',
       'mcp.tokens': 'Issued tokens',
       'mcp.tokensHint': 'One line per token, with its own name, toolset and access; Show reveals its secret, and the sessions it opened fold out underneath.',
       'mcp.noTokens': 'No token issued yet.',
@@ -520,6 +521,7 @@ window.__ModuleLoader__.load({
       'mcp.scope.standard': '标准',
       'mcp.scope.admin': '管理',
       'mcp.endpoint': '端点',
+      'mcp.port': '固定回环端口 (1024–65535)。按回车应用后，请重新连接客户端。',
       'mcp.tokens': '已签发令牌',
       'mcp.tokensHint': '每行一个令牌，拥有各自的名称、工具集与访问范围；点击“显示”可查看密钥，它建立的会话折叠在下方。',
       'mcp.noTokens': '尚未签发令牌。',
@@ -4938,7 +4940,7 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'vb-row vb-grow' },
-                  h('span', { className: 'vb-dot ' + (mcp.enabled ? 'running' : 'stopped') }),
+                  h('span', { className: 'vb-dot ' + (mcp.enabled && !mcp.listenerError ? 'running' : 'stopped') }),
                   h('span', { className: 'vb-strong' }, mcp.enabled ? label('mcp.enabled') : label('mcp.disabled')),
                   mcp.tokenSet
                     ? h('span', { className: 'vb-chip' }, label('mcp.tokenSet'))
@@ -4952,6 +4954,15 @@ window.__ModuleLoader__.load({
                   mcp.enabled ? label('mcp.disable') : label('mcp.enable'),
                 ),
               ),
+              mcp.listenerError ? h('div', { role: 'alert' }, mcp.listenerError) : null,
+              h('label', { className: 'vb-field' }, label('mcp.port'),
+                h('input', { className: 'vb-input', type: 'number', min: 1024, max: 65535, step: 1,
+                  key: mcp.port, defaultValue: mcp.port ?? 32161, disabled: Boolean(busy),
+                  onKeyDown: event => {
+                    if (event.key !== 'Enter') return
+                    event.preventDefault()
+                    if (event.currentTarget.reportValidity()) setMcp({ port: event.currentTarget.valueAsNumber })
+                  }, required: true })),
               mcp.enabled
                 ? h(
                     'div',
@@ -5076,7 +5087,7 @@ window.__ModuleLoader__.load({
                             Button,
                             {
                               key: issued.id + ':json',
-                              disabled: Boolean(busy) || !secret,
+                              disabled: Boolean(busy) || !secret || !mcp.endpoint,
                               title: secret ? undefined : label('mcp.jsonHidden'),
                               onClick: () => copyMcp(issued.id + ':json', mcpConfigFor(secret)),
                             },

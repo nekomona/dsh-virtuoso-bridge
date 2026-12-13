@@ -43,11 +43,20 @@ Two switches in the configuration panel change what an agent sees:
 The endpoint is:
 
 ```text
-http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp
+http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp
 ```
 
-The port is the DSH web GUI port. It is shown on the MCP server card; copy the
-client configuration again if the port changes.
+The listener binds only to `127.0.0.1` and is independent of GUI authentication
+and the GUI port. **Migration:** replace the old GUI-based URL once, keeping
+your previously issued bearer token. After a host restart initialize a new
+session using the same endpoint and token. Do not reuse an old session ID.
+
+The default port is 32161. For another profile or a collision, enter an unused
+port (1024–65535) on the MCP card and press Enter. This persists `mcp.port`,
+closes existing sessions and requires updating client URLs. A bind failure
+displays an error, not a random fallback URL. Never send a token to a port
+until the intended profile shows a listening endpoint. Disabling MCP closes
+its socket without deleting tokens.
 
 ## Client configuration
 
@@ -56,7 +65,7 @@ client configuration again if the port changes.
   "mcpServers": {
     "vbridge-dsh": {
       "type": "http",
-      "url": "http://127.0.0.1:<dsh-port>/__dsh/virtuoso-bridge/mcp",
+      "url": "http://127.0.0.1:32161/__dsh/virtuoso-bridge/mcp",
       "headers": { "Authorization": "Bearer <token>" }
     }
   }
@@ -493,11 +502,11 @@ waiting, so a reconnect self-heals.
 
 | Symptom | Cause |
 | --- | --- |
-| HTTP 404 | MCP is disabled, or the URL path is wrong |
-| HTTP 401 | No token issued, or the bearer token was revoked |
-| HTTP 403 | The request did not come from loopback |
+| HTTP 404 | Wrong URL path or stale session ID; reinitialize |
+| HTTP 401 | Check the endpoint first. The old GUI listener may require GUI login. The dedicated listener distinguishes no issued tokens, missing bearer and invalid token. Check the issuing profile and client header before rotating a key. |
+| HTTP 403 | Non-loopback peer, wrong Host or cross-origin browser request |
 | HTTP 415 | Missing `Content-Type: application/json` |
-| Connection refused | DSH is not running, or the port changed |
+| Connection refused | Check host startup, MCP enablement and the saved fixed port |
 | Tool missing from `tools/list` | The profile or scope excludes it, the parity switch is off, or it belongs to another delivery method; `vbridge_status` lists every gated tool with what unlocks it |
 | `requires the … scope` / `belongs to the … profile` | The call named a gated tool; the message and `error.data.unlock` say what to change |
 | An error names `vbridge_start` but the call is refused | The session may not call it; the same answer carries `Not callable in this session` |
@@ -509,6 +518,4 @@ waiting, so a reconnect self-heals.
 | `too many concurrent vbridge_task_wait calls` | Four long-polls are already held for this token |
 | No `tasks` capability | The watcher is unavailable, so there is nothing to track |
 
-The MCP server needs the DSH web server. If the plugin reports that the web
-server is unavailable, the endpoint is disabled; run DSH with its web UI and
-reload the plugin.
+The DSH host plugin must be running. The GUI does not serve MCP requests.
