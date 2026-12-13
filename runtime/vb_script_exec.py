@@ -331,6 +331,7 @@ class JobRunner:
         tunnel, failing to install the shim is fatal instead of a silent
         fallback.
         """
+        broker_requested = 'VB_PLUGIN_BROKER_PORT' in os.environ or 'VB_PLUGIN_BROKER_TOKEN' in os.environ
         try:
             from vb_plugin_env import install_scratch_root_guard, isolate_runtime_env
 
@@ -341,7 +342,7 @@ class JobRunner:
             # work dir, so an IL upload never emits load("~/...").
             install_scratch_root_guard()
         except Exception as exc:
-            if os.environ.get("VB_PLUGIN_TUNNEL_OWNER", "").strip().lower() == "plugin":
+            if broker_requested or os.environ.get("VB_PLUGIN_TUNNEL_OWNER", "").strip().lower() == "plugin":
                 raise RuntimeError(
                     f"cannot install the plugin-owned tunnel shim: {type(exc).__name__}: {exc}"
                 ) from exc
@@ -829,4 +830,3 @@ class JobRunner:
         if self.ciw is not None:
             outcome["ciw"] = self.ciw
         return outcome
-

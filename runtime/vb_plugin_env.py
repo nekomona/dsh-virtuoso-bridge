@@ -93,6 +93,10 @@ def isolate_runtime_env(env_file: str | Path | None = None) -> Path:
     "use the plugin's empty env file": passing no file would let the user's
     ``~/.virtuoso-bridge/.env`` override this connection again.
     """
+    if 'VB_PLUGIN_BROKER_PORT' in os.environ or 'VB_PLUGIN_BROKER_TOKEN' in os.environ:
+        from vb_broker_client import install_broker
+
+        install_broker()
     from virtuoso_bridge.env import set_runtime_env_file
 
     requested = str(env_file or "").strip()
