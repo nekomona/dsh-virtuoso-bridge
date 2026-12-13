@@ -96,20 +96,30 @@ names** switched off, `extended` lists 36 tools instead of 46 and every
 profile below `extended` is unchanged; a hidden verb answers `-32602` and says
 the switch is off.
 
+### Agent results
+
+Both catalogs return one compact JSON text block for tool data, not a second
+`structuredContent` copy. Images remain separate. Check `isError` and the
+reported operation state; a successful RPC can still describe a failed job.
+Task handles and brief leases are retained. For ordinary tool data over 200,000
+characters, expect a marked preview; narrow the query or summarize at source.
+
+Shell command results omit exact input echoes, not actual stdout. Script run
+returns the job ID, state, results and diagnostics. Use `vbridge_script_status`
+for timing and worker details. Request `sections: ["agents"]` for individual
+sessions rather than the default count. Use `vbridge_describe` in hybrid mode
+to find deferred operations before invoking them with `vbridge_call`.
+
 ### What a session may call
 
 A client that cannot see a tool has no way to tell "gated" from "absent", and
 the `initialize` instructions do not reach every agent. So the answer is a tool
-response: **`vbridge_status` carries `access`**, both in `structuredContent` and
-as a trailing text block.
+response: **`vbridge_status` carries `access`** alongside state, except for
+help-only requests. Example access object:
 
 ```json
 {"profile": "core", "scope": "readOnly", "parityTools": true,
- "delivery": "wait", "watcher": true, "callableTools": 16,
- "gated": [{"kind": "scope", "needs": "standard",
-            "unlock": "set this token's scope to standard in the Virtuoso Bridge settings",
-            "tools": ["vbridge_start", "vbridge_stop", "…"]}],
- "note": "A tool that is absent from tools/list cannot be called; each group above says what unlocks it."}
+ "delivery": "wait", "watcher": true, "callableTools": 16}
 ```
 
 Every gate that can hide a tool reports the same way, and `tools/call` enforces
@@ -135,8 +145,7 @@ The manager is shared with the DSH tools, so its failures mention
 rewritten before it leaves the server: the DSH tool and action become the MCP
 tool that does the same work (`vbridge_start`, `vbridge_setup_install`, …). When
 the tool a message asks for is itself gated in this session, the result also
-says so — `Not callable in this session: vbridge_start (…)` in the content and
-`gated` in `structuredContent` — instead of sending the client into a refusal it
+says so in the `gated` field instead of sending the client into a refusal it
 cannot explain.
 
 ## Tools

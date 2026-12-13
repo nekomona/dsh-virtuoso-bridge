@@ -272,10 +272,10 @@ test('each token carries its own profile and scope', async () => {
   assert.equal(refused.error.data.unlock, "set this token's profile to extended in the Virtuoso Bridge settings")
 
   // vbridge_status reports the accessibility of the token that called it.
-  const readerAccess = (await callWithToken(server, reader.token, readerSession.sessionId, 4, 'vbridge_status', {})).result.structuredContent.access
+  const readerAccess = JSON.parse((await callWithToken(server, reader.token, readerSession.sessionId, 4, 'vbridge_status', {})).result.content[0].text).access
   assert.equal(readerAccess.profile, 'core')
   assert.equal(readerAccess.scope, 'readOnly')
-  const ownerAccess = (await callWithToken(server, owner.token, ownerSession.sessionId, 5, 'vbridge_status', {})).result.structuredContent.access
+  const ownerAccess = JSON.parse((await callWithToken(server, owner.token, ownerSession.sessionId, 5, 'vbridge_status', {})).result.content[0].text).access
   assert.equal(ownerAccess.profile, 'extended')
   assert.equal(ownerAccess.scope, 'admin')
 

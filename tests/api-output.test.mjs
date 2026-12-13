@@ -358,11 +358,11 @@ test('formatJsonResult prints exact JSON when it fits and previews when it does 
   const small = { a: [1, 2], b: { c: 'd' } }
   const fits = formatJsonResult(small)
   assert.equal(fits.complete, true)
-  assert.equal(fits.text, JSON.stringify(small, null, 2))
+  assert.equal(fits.text, JSON.stringify(small))
 
   const big = { rows: Array.from({ length: 2_000 }, (_, index) => ({ index, name: `row-${index}` })) }
   const cut = formatJsonResult(big, { limit: 5_000 })
-  t.diagnostic(`call result preview: ${cut.text.length} chars for ${JSON.stringify(big, null, 2).length}-char JSON`)
+  t.diagnostic(`call result preview: ${cut.text.length} chars for ${JSON.stringify(big).length}-char JSON`)
   assert.equal(cut.complete, false)
   assert.ok(cut.text.length <= 5_000)
   assert.match(cut.text, /preview of a [\d,]+-char result/)
@@ -423,7 +423,7 @@ test('presentApiResult returns the compact answer unchanged when it fits', async
 
   const call = await presentApiResult({ action: 'call', args: { target: 'client', method: 'rows' }, value: { rows: [1, 2, 3] }, resultsDir: root })
   assert.equal(call.overflow, undefined)
-  assert.equal(call.text, JSON.stringify({ rows: [1, 2, 3] }, null, 2))
+  assert.equal(call.text, JSON.stringify({ rows: [1, 2, 3] }))
 })
 
 test('presentApiResult spills the complete payload when a describe answer does not fit', async (t) => {

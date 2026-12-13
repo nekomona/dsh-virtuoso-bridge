@@ -21,7 +21,7 @@ test('live: authenticated MCP watch queues to a dedicated Codex thread', {
         wake: { adapter: 'codex', thread_id: threadId, resume: true } },
     } }, { headers })
     const body = JSON.parse(response.body)
-    const task = body.result?.structuredContent?.task
+    const task = JSON.parse(body.result?.content?.[0]?.text ?? '{}').task
     assert.equal(task?.state, 'watching', body.error?.message || body.result?.content?.[0]?.text)
     assert.equal(task.origin.keyId, issued.id)
     const ledger = h.watcher.ledger

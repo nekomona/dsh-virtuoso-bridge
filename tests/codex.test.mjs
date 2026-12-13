@@ -144,7 +144,7 @@ test('authenticated MCP submission maps thread_id, checks the session key and qu
   assert.match(JSON.stringify(denied), /not authorized/)
   assert.equal(calls.length, 0)
   const accepted = await submit({ codex })
-  assert.ok(accepted.result?.structuredContent?.task?.id, JSON.stringify(accepted))
+  assert.ok(JSON.parse(accepted.result.content[0].text).task?.id, JSON.stringify(accepted))
   await until(() => delivery, 'queued delivery')
   assert.equal((await delivery).outcome, 'queued')
   assert.equal(calls.length, 1)

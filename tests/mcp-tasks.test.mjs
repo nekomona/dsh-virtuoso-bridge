@@ -316,7 +316,7 @@ test('a watch task records the token name and session id of the session that sub
       },
       { headers: { ...opened.auth, 'mcp-session-id': opened.sessionId } },
     )
-    const value = JSON.parse(submitted.body).result.structuredContent
+    const value = JSON.parse(JSON.parse(submitted.body).result.content[0].text)
     assert.equal(value.task.origin.kind, 'mcp')
     assert.equal(value.task.origin.agentId, 'reviewer_' + opened.sessionId)
     assert.equal(value.task.origin.sessionId, opened.sessionId)
@@ -334,7 +334,7 @@ test('a watch task records the token name and session id of the session that sub
       },
       { headers: { ...second.auth, 'mcp-session-id': second.sessionId } },
     )
-    assert.equal(JSON.parse(again.body).result.structuredContent.task.origin.agentId, 'qoder_' + second.sessionId)
+    assert.equal(JSON.parse(JSON.parse(again.body).result.content[0].text).task.origin.agentId, 'qoder_' + second.sessionId)
   } finally {
     await h.dispose()
   }
