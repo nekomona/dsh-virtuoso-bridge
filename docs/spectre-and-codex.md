@@ -31,10 +31,12 @@ Submit this example with DSH's virtuoso_bridge_watch_submit or MCP's vbridge_tas
 
 ## Optional Codex delivery for MCP
 
-Disabled by default. Use a dedicated MCP key with the core or extended profile and standard or admin scope. In the dashboard's MCP key settings, enable Codex, enter the absolute path to the trusted native codex executable (codex.exe on Windows, not a shell or npm shim) and bind the exact destination thread UUID. Enable resume only if the watcher may start a follow-up turn. The executable runs under the bridge host account, which must have access to that Codex thread. Never infer a thread from the latest session or the MCP transport session ID.
+Disabled by default. Use a dedicated MCP key with the core or extended profile and standard or admin scope. Select **+ Codex** to search the bridge host's PATH and save the first native `codex` (`codex.exe` on Windows). Expand **Codex settings** to check or override the absolute path. Shell and npm shims are skipped. Enable resume only if the watcher may start a follow-up turn.
 
-Add a wake object to the MCP submission, for example:
+Only give this key to trusted agents: the bridge validates UUID syntax but cannot verify ownership of a thread accessible to the host account. Previously pinned keys stay restricted until you switch to agent-provided UUIDs in Codex settings.
+
+For each monitor you want to wake you, read `CODEX_THREAD_ID` in your own Codex environment and send it as `thread_id`. If unavailable, omit wake rather than guessing or using the MCP session ID. Example (replace the UUID):
 
     "wake": {"adapter":"codex", "thread_id":"12345678-1234-4234-8234-123456789012", "resume":true}
 
-The key must authorize both the thread and the requested resume mode. Omitting wake preserves normal MCP behavior. The caller cannot supply a command, executable or custom notification text. The queued message references the task, not its logs or checker output. A successful queue command does not guarantee that the daemon resumed the thread. Retrieve the brief through the client's negotiated MCP delivery method and acknowledge it with the matching lease after processing it. If the thread remains idle, check its queue and use the ordinary brief retrieval path rather than resubmitting a simulation.
+The key must authorize the requested resume mode. Omitting wake preserves normal MCP behavior. The caller cannot supply a command, executable or custom notification text. The queued message references the task, not its logs or checker output. A successful queue command does not guarantee that the daemon resumed the thread. Retrieve the brief through the client's negotiated MCP delivery method and acknowledge it with the matching lease after processing it. If the thread remains idle, check its queue and use the ordinary brief retrieval path rather than resubmitting a simulation.

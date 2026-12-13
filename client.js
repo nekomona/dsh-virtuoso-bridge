@@ -404,11 +404,12 @@ window.__ModuleLoader__.load({
       'tasks.second': 's',
       'mcp.wakeMethod': 'Wake up method',
       'mcp.only': 'MCP Only',
-      'mcp.codexPath': 'Absolute path to the native Codex executable',
-      'mcp.codexThread': 'Destination thread UUID',
-      'mcp.codexResume': 'Request thread resume after queueing',
-      'mcp.codexHint': 'Use a trusted executable and the exact destination thread. Resume may start a model turn.',
-      'mcp.codexInvalid': 'Not saved. Previous wake settings remain active. Enter an absolute path ending in codex or codex.exe and a hyphenated thread UUID.',
+      'mcp.codexPath': 'Native Codex executable (blank searches host PATH)',
+      'mcp.codexSettings': 'Codex settings',
+      'mcp.codexLegacy': 'Single-thread key. Switch to agent-provided UUIDs for each watch',
+      'mcp.codexResume': 'Allow agents to request resume after queueing',
+      'mcp.codexHint': 'Only share this key with trusted agents. They supply the destination UUID per watch. Resume may start a model turn.',
+      'mcp.codexInvalid': 'Not saved. Enter an absolute path ending in codex or codex.exe, or leave blank for PATH.',
       'tasks.elapsed': 'Elapsed',
       'mcp.codexDraft': 'Not saved. Press Enter or leave these fields to save. Esc discards edits.',
       'tasks.session': 'Session',
@@ -830,11 +831,12 @@ window.__ModuleLoader__.load({
       'tasks.second': '秒',
       'mcp.wakeMethod': '唤醒方式',
       'mcp.only': '仅 MCP',
-      'mcp.codexPath': 'Codex 原生可执行文件绝对路径',
-      'mcp.codexThread': '目标会话 UUID',
-      'mcp.codexResume': '入队后请求恢复会话',
-      'mcp.codexHint': '请使用可信的可执行文件并指定准确的目标会话。恢复会话可能触发模型调用。',
-      'mcp.codexInvalid': '尚未保存，原唤醒设置仍然有效。请输入以 codex 或 codex.exe 结尾的绝对路径和包含连字符的会话 UUID。',
+      'mcp.codexPath': 'Codex 原生可执行文件（留空搜索主机 PATH）',
+      'mcp.codexSettings': 'Codex 设置',
+      'mcp.codexLegacy': '当前绑定单个会话。切换为由智能体为每个监控任务提供 UUID',
+      'mcp.codexResume': '允许智能体请求在入队后恢复会话',
+      'mcp.codexHint': '仅向可信智能体提供此密钥。智能体为每个监控任务指定目标会话 UUID。恢复会话可能触发模型调用。',
+      'mcp.codexInvalid': '尚未保存。请输入以 codex 或 codex.exe 结尾的绝对路径，或留空搜索 PATH。',
       'tasks.elapsed': '已用时间',
       'mcp.codexDraft': '尚未保存。按回车或离开这些字段即可保存，按 Esc 放弃修改。',
       'tasks.session': '会话',
@@ -3440,21 +3442,20 @@ window.__ModuleLoader__.load({
 
       function CodexSettings({ issued, busy, configure, children }) {
         const [draft, setDraft] = React.useState(null)
+        const [expanded, setExpanded] = React.useState(false)
         const current = issued.codex || { enabled: false }
         const binding = draft || current
         const update = (patch) => setDraft((value) => ({ ...(value || current), ...patch }))
         const executable = binding.executable?.trim() || ''
-        const threadId = binding.threadId?.trim() || ''
         const validPath = /^\/(?:.*\/)?codex$/.test(executable) || /^[a-z]:[\\/](?:.*[\\/])?codex\.exe$/i.test(executable)
-        const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(threadId)
-        const invalid = binding.enabled && (!validPath || !validId)
+        const invalid = binding.enabled && executable !== '' && !validPath
         const disabled = Boolean(busy)
         const save = async (codex) => {
           if (disabled || (codex.enabled && invalid)) return
           const result = await configure(issued.id, { codex })
           if (result !== undefined) setDraft(null)
         }
-        const commit = () => draft && save({ enabled: true, executable, threadId, resume: Boolean(binding.resume) })
+        const commit = () => draft && save({ enabled: true, executable, ...(binding.threadId ? { threadId: binding.threadId } : {}), resume: Boolean(binding.resume) })
         return h('div', {
           className: 'vb-token-wake',
           onBlur: event => { if (!event.currentTarget.contains(event.relatedTarget)) return commit() },
@@ -3469,20 +3470,28 @@ window.__ModuleLoader__.load({
           h('select', { className: 'vb-input', 'aria-label': label('mcp.wakeMethod') + ': ' + (issued.name || issued.id), disabled,
               value: binding.enabled ? 'codex' : 'mcp',
               onChange: event => {
-                if (event.target.value === 'codex') return update({ enabled: true })
+                if (event.target.value === 'codex') {
+                  setExpanded(true)
+                  update({ enabled: true })
+                  return save({ enabled: true, executable: '', resume: false })
+                }
                 if (current.enabled) return save({ enabled: false })
                 setDraft(null)
               },
             }, h('option', { value: 'mcp' }, label('mcp.only')), h('option', { value: 'codex' }, '+ Codex')),
           children,
-          binding.enabled ? h('div', { className: 'vb-token-activity vb-token-activity-body vb-grid one' },
+          binding.enabled ? h('div', { className: 'vb-token-activity' },
+            h('button', { type: 'button', className: 'vb-token-activity-head', 'aria-expanded': expanded,
+              onClick: () => setExpanded(!expanded) }, (expanded ? '▾ ' : '▸ ') + label('mcp.codexSettings') + (draft ? ' *' : '')),
+            expanded ? h('div', { className: 'vb-token-activity-body vb-grid one' },
               h('div', { className: 'vb-muted' }, label('mcp.codexHint')),
               h(TextField, { label: label('mcp.codexPath'), disabled, value: binding.executable || '', spellCheck: false,
                 onChange: (event) => update({ executable: event.target.value }) }),
-              h(TextField, { label: label('mcp.codexThread'), disabled, value: binding.threadId || '', spellCheck: false,
-                onChange: (event) => update({ threadId: event.target.value }) }),
+              current.threadId ? h(CheckField, { checked: !binding.threadId, disabled,
+                onChange: event => update({ threadId: event.target.checked ? undefined : current.threadId }) }, label('mcp.codexLegacy')) : null,
               h(CheckField, { checked: Boolean(binding.resume), disabled, onChange: (event) => update({ resume: event.target.checked }) }, label('mcp.codexResume')),
               draft ? h('div', { className: 'vb-muted' }, label(invalid ? 'mcp.codexInvalid' : 'mcp.codexDraft')) : null,
+            ) : null,
           ) : null,
         )
       }

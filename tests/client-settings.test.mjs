@@ -551,7 +551,6 @@ test('MCP only shows the endpoint in the enabled row and has no default permissi
 
 test('Codex wake is an explicit validated binding scoped to one token', async () => {
   const h = await createHarness()
-  const threadId = '019abcde-1234-7890-abcd-123456789abc'
   const executable = 'C:/Program Files/Codex/codex.exe'
   try {
     let view = await h.open('MCP server')
@@ -560,7 +559,8 @@ test('Codex wake is an explicit validated binding scoped to one token', async ()
     assert.ok(methods().every(e => e.text.includes('MCP Only') && e.text.includes('+ Codex')))
     assert.equal(view.text.match(/Wake up method/g)?.length, 1, 'one shared wake method column heading')
     assert.ok(methods().every(e => e.props['aria-label'].startsWith('Wake up method: ')))
-    methods()[1].props.onChange({ target: { value: 'codex' } })
+    await methods()[1].props.onChange({ target: { value: 'codex' } })
+    assert.deepEqual(h.calls.pop().payload, { id: 'tok_b', codex: { enabled: true, executable: '', resume: false } })
     view = await h.draw()
     const inputs = view.elements.filter((e) => e.path.includes('CodexSettings') && e.type === 'input' && e.props.type !== 'checkbox')
     const row = () => view.elements.filter(e => e.path.includes('CodexSettings') && e.props.onBlur)[1].props
@@ -569,7 +569,7 @@ test('Codex wake is an explicit validated binding scoped to one token', async ()
     await blur()
     assert.equal(h.calls.length, 0)
     inputs[0].props.onChange({ target: { value: 'codex.cmd' } })
-    inputs[1].props.onChange({ target: { value: threadId } })
+    assert.equal(inputs.length, 1)
     view = await h.draw()
     await blur()
     assert.equal(h.calls.length, 0)
@@ -579,18 +579,21 @@ test('Codex wake is an explicit validated binding scoped to one token', async ()
     assert.equal(h.calls.length, 0)
     await blur()
     view = await h.draw()
-    assert.ok(view.elements.some((e) => e.props.value === threadId), 'rejected path keeps draft editable')
+    assert.ok(view.elements.some((e) => e.props.value === '/missing/codex'), 'rejected path keeps draft editable')
     inputs[0].props.onChange({ target: { value: executable } })
-    const resume = view.checks.find((c) => c.text.includes('Request thread resume'))
+    const resume = view.checks.find((c) => c.text.includes('request resume'))
     assert.equal(resume.checked, false)
     resume.onChange({ target: { checked: true } })
     view = await h.draw()
     await row().onKeyDown({ key: 'Enter', target: { tagName: 'INPUT' }, preventDefault() {} })
-    const codex = { enabled: true, threadId, executable, resume: true }
+    const codex = { enabled: true, executable, resume: true }
     assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_b', codex } })
     view = await h.draw()
     assert.deepEqual(methods().map(e => e.props.value), ['mcp', 'codex'])
-    assert.ok(view.elements.some((e) => e.props.value === threadId))
+    assert.ok(view.elements.some((e) => e.props.value === executable))
+    view.elements.find(e => e.type === 'button' && e.text.includes('Codex settings')).props.onClick()
+    view = await h.draw()
+    assert.ok(!view.elements.some(e => e.props.value === executable))
     await methods()[1].props.onChange({ target: { value: 'mcp' } })
     assert.deepEqual(h.calls.at(-1), { action: 'mcp.token.configure', payload: { id: 'tok_b', codex: { enabled: false } } })
   } finally {

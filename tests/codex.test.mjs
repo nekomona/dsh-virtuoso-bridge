@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { normalizeMcp } from '../lib/store.js'
-import { authorizeCodexWake, createCodexWaker } from '../lib/watch/codex.js'
+import { authorizeCodexWake, createCodexWaker, validateCodexConfig } from '../lib/watch/codex.js'
 import { TaskLedger } from '../lib/watch/ledger.js'
 import { createFakeServer, createWatchHarness, FINISHED, issueToken, openSession, postJson, until } from './mcp-fixtures.mjs'
 import { createLedgerHarness } from './watch-fixtures.mjs'
@@ -62,7 +62,24 @@ test('admin rejects relative paths, shell shims, renamed scripts and malformed t
   await assert.rejects(configure({}), /native/)
 })
 
-test('only an opted-in key with an exact authorized thread can request a wake', async t => {
+test('PATH skips wrappers and one key supports distinct agent-reported threads', async t => {
+  const { dir, server, store, origin, codex, issued } = await fixture(t)
+  const shim = path.join(dir, 'shim')
+  await fs.mkdir(shim)
+  await fs.writeFile(path.join(shim, path.basename(codex.executable)), '#!/bin/sh', { mode: 0o700 })
+  await assert.rejects(validateCodexConfig({ enabled: true }, shim), /PATH/)
+  const config = await validateCodexConfig({ enabled: true, executable: '' }, [shim, dir].join(path.delimiter))
+  assert.deepEqual(config, { enabled: true, executable: codex.executable, resume: false })
+  await server.admin('mcp.token.configure', { id: issued.id, codex: config })
+  for (const id of [threadId, '11234567-abcd-7123-8123-abcdef123456']) {
+    const request = { adapter: 'codex', threadId: id, resume: false }
+    assert.deepEqual(authorizeCodexWake(store, origin, request), request)
+  }
+  assert.throws(() => authorizeCodexWake(store, origin, wake))
+  assert.throws(() => authorizeCodexWake(store, origin, { adapter: 'codex', threadId: 'latest' }))
+})
+
+test('legacy pinned keys still require the exact authorized thread', async t => {
   const { server, store, origin, codex, issued } = await fixture(t)
   assert.equal(authorizeCodexWake(store, origin, undefined), undefined)
   assert.deepEqual(authorizeCodexWake(store, origin, wake), wake)
