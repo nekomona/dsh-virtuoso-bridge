@@ -218,21 +218,27 @@ class Pool:
             with self._lock:
                 entry.active -= 1
                 entry.last_used = time.monotonic()
-                dispose = self._closed and not entry.active
+                dispose = self._entries.get(key) is not entry and not entry.active
             if dispose and entry.backend:
                 entry.backend.close()
 
-    def _retire(self, closing):
+    def reset(self):
+        # Detach the old generation. Its last borrower closes each busy transport.
+        self._retire(False, reset=True)
+
+    def _retire(self, closing, reset=False):
         with self._lock:
             self._closed |= closing
             now = time.monotonic()
             retired = []
             for key, entry in list(self._entries.items()):
-                if closing or (not entry.active and now >= max(entry.retry_at, entry.last_used + self._idle)):
+                if closing or reset or (not entry.active and now >= max(entry.retry_at, entry.last_used + self._idle)):
                     del self._entries[key]
                     if not entry.active and entry.backend:
                         retired.append(entry.backend)
-            if not closing:
+            if reset:
+                self._counts = dict.fromkeys(self._counts, 0)
+            elif not closing:
                 self._counts['expired'] += len(retired)
         for backend in retired:
             backend.close()

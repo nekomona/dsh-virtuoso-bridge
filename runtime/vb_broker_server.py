@@ -96,8 +96,13 @@ def main():
             thread.start()
             try:
                 print(json.dumps({'port': server.server_address[1]}), flush=True)
-                while sys.stdin.buffer.read(1):
-                    pass
+                # Only the owning host can reset the pool, never an IPC client.
+                for line in sys.stdin.buffer:
+                    request = json.loads(line)
+                    if 'reset' in request:
+                        pool.reset()
+                        server.previous = None  # publish even if the new counts match the old ones
+                        print(json.dumps({'reset': request['reset'], 'stats': pool.stats()}), flush=True)
             finally:
                 server.shutdown()
     finally:
