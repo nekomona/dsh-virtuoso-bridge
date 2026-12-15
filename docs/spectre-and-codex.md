@@ -26,8 +26,14 @@ Submit this example with DSH's virtuoso_bridge_watch_submit or MCP's vbridge_tas
 
 - Use up to 16 distinct logs. The start and exit files are optional, but recommended: the start timestamp makes the estimate independent of approval delays and the exit receipt prevents early success. A nonzero exit or simulator error is a failure.
 - The extractor recognizes the native Spectre 24.1 transient countdown. It measures progress from the marker sequence, **not** CPU usage. Unsupported or incomplete formats can yield indeterminate progress. At 100% the solver may still be finalizing; the zero-error completion banner and any configured exit receipt determine success.
-- The overall percentage is the mean across parallel runs when measured. The remaining time is the longest remaining estimate, not the sum. It is withheld if a remaining run cannot be estimated. The estimate uses elapsed time and measured progress after at least two advances and 10% progress, or a measured slope without a start receipt. Stalls and restarts can suppress it.
+- The overall percentage is the mean across parallel runs when measured. The task queue shows the latest estimated finish among active runs and the time left until then, even if only some runs have estimates. A run without an estimate may finish later. Expand **Runs** to see individual clocks. The extractor itself reports an aggregate ETA only when all runs have estimates. The estimate uses elapsed time and measured progress after at least two advances and 10% progress, or a measured slope without a start receipt. Stalls and restarts can suppress it.
 - To enable historical startup estimates, set a stable workload label and stable run names. Only compare similar designs, simulator modes, thread counts and settings. The estimator needs three comparable successful retained watches on the same connection and sub-instance. A different workload label separates unlike runs. Adaptive timesteps and convergence can change actual duration considerably.
+
+## DSH sessions and automatic goals
+
+A rotating **VB** badge marks sessions with an active watch. To avoid repeated automatic goal turns during a long simulation, open Virtuoso Bridge settings → **Defaults**, enable **Pause automatic goal checks while monitoring tasks**, and select **Save defaults**. This is off by default.
+
+The option applies to the submitting DSH session, not MCP watches or other sessions. Watch notifications can still arrive while other tasks are running. Automatic checks can resume after the last watch ends. If you restart DSH or reload the session, explicitly resume the goal to rearm it.
 
 ## Optional Codex delivery for MCP
 

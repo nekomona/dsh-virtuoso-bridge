@@ -126,6 +126,8 @@ window.__ModuleLoader__.load({
       'mcp.close': 'Close',
       'mcp.disabledHint': 'Enable the server to accept local MCP clients.',
       'settings.hybrid': 'Use hybrid DSH tools',
+      'settings.blockGoal': 'Pause automatic goal checks while monitoring tasks',
+      'settings.blockGoalHint': 'Resume automatic checks for the same unchanged goal when the session’s last watch ends or you turn this option off.',
       'settings.hybridHint': 'Combines watch actions. Save and restart DSH to apply. Leave off for the full named catalog.',
       'mcp.hybrid': 'Use hybrid MCP tools',
       'mcp.hybridHint': 'New sessions discover less common operations on demand. Leave off for clients requiring named tools or strict argument schemas.',
@@ -554,6 +556,8 @@ window.__ModuleLoader__.load({
       'mcp.close': '关闭',
       'mcp.disabledHint': '启用后本地 MCP 客户端才能连接。',
       'settings.hybrid': '使用混合模式的 DSH 工具',
+      'settings.blockGoal': '监控任务期间暂停自动目标检查',
+      'settings.blockGoalHint': '会话的最后一个监控任务结束或关闭此选项时，自动恢复对该会话中未更改目标的检查。',
       'settings.hybridHint': '合并监控操作。保存并重启 DSH 后生效。关闭时保留所有独立工具。',
       'mcp.hybrid': '使用混合模式的 MCP 工具',
       'mcp.hybridHint': '新会话按需查询低频操作。如客户端需要独立工具名或严格的参数结构，请关闭此选项。',
@@ -1103,6 +1107,11 @@ window.__ModuleLoader__.load({
 .vb-attention .vb-strong{font-size:12px}
 .vb-attention .vb-muted{font-size:12px;line-height:1.45}
 @keyframes vb-rise{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+.vb-session-watch{display:inline-grid;place-items:center;position:relative;flex:none;width:18px;height:18px;font:700 8px/1 system-ui;letter-spacing:-.3px;color:var(--dsw-alias-state-success-primary);pointer-events:none}
+.vb-session-watch::before{content:"";position:absolute;inset:0;border:2px dotted currentColor;border-radius:50%;mask-image:conic-gradient(transparent,currentColor);animation:vb-watch-orbit 1.2s linear infinite}
+@keyframes vb-watch-orbit{to{transform:rotate(1turn)}}
+.vb-session-watch-action{display:inline-grid;place-items:center;padding:1px;border:none;background:none;cursor:pointer;border-radius:50%}
+@media(prefers-reduced-motion:reduce){.vb-session-watch::before{animation:none;mask-image:none}}
 .vb-storage-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .vb-menu{position:relative;display:inline-flex}
 .vb-menu>summary{list-style:none;cursor:pointer;min-width:28px;min-height:28px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary);font-size:15px;line-height:1;background:var(--dsw-alias-bg-layer-1);transition:background-color var(--vb-dur) var(--vb-ease)}
@@ -1140,6 +1149,7 @@ window.__ModuleLoader__.load({
 .vb-task-meter{min-width:0;font-variant-numeric:tabular-nums}
 .vb-task-meter progress{display:block;width:100%;height:8px;margin:3px 0;accent-color:var(--dsw-alias-brand-primary)}
 .vb-task{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vb-task+.vb-task{border-top:1px solid var(--dsw-alias-border-l1);padding-top:10px}
 .vb-task-brief{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow:auto;max-height:240px}
 .vb-storage-link{color:var(--dsw-alias-brand-primary);font-size:12px;text-decoration:none;cursor:pointer}
 .vb-server-group{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -1844,6 +1854,7 @@ window.__ModuleLoader__.load({
       // panel remount (e.g. after an action completes) no longer churns either.
       const stateChannel = {
         state: null,
+        watchedSessions: new Set(),
         error: '',
         live: false,
         subscribers: new Set(),
@@ -1857,6 +1868,13 @@ window.__ModuleLoader__.load({
       }
 
       function publishState(patch) {
+        // Index each dashboard snapshot once, not once per visible sidebar row.
+        if ('state' in patch) {
+          const ids = patch.state?.watchedSessionIds ?? (patch.state?.tasks || [])
+            .filter(task => task.state === 'watching' && task.origin?.kind === 'dsh')
+            .map(task => task.origin.sessionId).filter(Boolean)
+          stateChannel.watchedSessions = new Set(ids.map(String))
+        }
         Object.assign(stateChannel, patch)
         for (const notify of stateChannel.subscribers) {
           try {
@@ -1957,24 +1975,52 @@ window.__ModuleLoader__.load({
         stateChannel.pollTimer = undefined
         closeEventStream(false)
         stateChannel.state = null
+        stateChannel.watchedSessions.clear()
         stateChannel.error = ''
         stateChannel.live = false
       }
 
+      function subscribeBridgeState(notify) {
+        stateChannel.stopped = false
+        stateChannel.refs += 1
+        stateChannel.subscribers.add(notify)
+        startStateChannel()
+        return () => {
+          stateChannel.subscribers.delete(notify)
+          stateChannel.refs -= 1
+          if (stateChannel.refs <= 0) stopStateChannel()
+        }
+      }
+
+      function useSessionWatch(sessionId) {
+        return React.useSyncExternalStore(subscribeBridgeState,
+          () => stateChannel.watchedSessions.has(String(sessionId)))
+      }
+
+      function watchIcon() {
+        return h('span', {
+          className: 'vb-session-watch', role: 'img',
+          'aria-label': 'Virtuoso Bridge: ' + label('tasks.state.watching'),
+        }, 'VB')
+      }
+
+      function SessionWatchBadge({ sessionId }) {
+        return useSessionWatch(sessionId) ? watchIcon() : null
+      }
+
+      // DSH replaces trailing icons with action buttons on hover and focus.
+      function SessionWatchAction({ sessionId }) {
+        if (!useSessionWatch(sessionId)) return null
+        return h('button', {
+          type: 'button', className: 'vb-session-watch-action',
+          'aria-label': label('runtime.title') + ': ' + label('section.tasks'),
+          onClick: () => ctx.sidebarRight.openTab(KIND),
+        }, watchIcon())
+      }
+
       function useBridgeState() {
         const [, rerender] = React.useState(0)
-        React.useEffect(() => {
-          stateChannel.stopped = false
-          stateChannel.refs += 1
-          const notify = () => rerender((value) => value + 1)
-          stateChannel.subscribers.add(notify)
-          startStateChannel()
-          return () => {
-            stateChannel.subscribers.delete(notify)
-            stateChannel.refs -= 1
-            if (stateChannel.refs <= 0) stopStateChannel()
-          }
-        }, [])
+        React.useEffect(() => subscribeBridgeState(() => rerender((value) => value + 1)), [])
         const reload = React.useCallback(() => {
           loadState(true)
           if (!stateChannel.source) openEventStream()
@@ -2947,18 +2993,30 @@ window.__ModuleLoader__.load({
         return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60].map(v => String(v).padStart(2, '0')).join(':')
       }
 
+      function estimatedFinish(sample, start, at, now) {
+        const p = sample.progress
+        if (sample.state === 'finished' || sample.state === 'failed' || p === 100 || sample.phase === 'finalizing') return
+        let finish
+        if (Number.isFinite(sample.etaSeconds) && sample.etaSeconds >= 0) finish = at + sample.etaSeconds * 1000
+        else if (Number.isFinite(p) && p > 0 && p < 100 && start && at > start) finish = start + (at - start) * 100 / p
+        if (finish >= now && finish <= 8.64e15) return finish
+      }
+
       function TaskClock({ task, sample = {}, watching, now }) {
         const at = task.lastSample?.at || now
         const stop = sample.endedAt || (!watching && (task.lastSample?.endedAt || task.lastSample?.at || task.updatedAt)) || undefined
         const actual = Number.isFinite(sample.runtimeSeconds) ? sample.runtimeSeconds : undefined
         const start = sample.startedAt || (stop && actual != null ? stop - actual * 1000 : task.createdAt)
         const elapsed = actual ?? (((watching ? now : stop) - start) / 1000)
-        const p = sample.progress
         let finish
-        if (watching && p !== 100 && sample.phase !== 'finalizing') {
-          if (Number.isFinite(sample.etaSeconds) && sample.etaSeconds >= 0) finish = at + sample.etaSeconds * 1000
-          else if (Number.isFinite(p) && p > 0 && p < 100 && start && at > start) finish = start + (at - start) * 100 / p
-          if (finish > 8.64e15 || finish < now) finish = undefined
+        if (watching) {
+          if (Array.isArray(sample.runs)) {
+            for (const run of sample.runs) {
+              const candidate = estimatedFinish(run, run.startedAt || task.createdAt, at, now)
+              if (candidate != null && (finish == null || candidate > finish)) finish = candidate
+            }
+          }
+          finish ??= estimatedFinish(sample, start, at, now)
         }
         const end = watching ? finish : stop
         const stamp = ms => ms ? new Date(ms).toLocaleString() : '--:--'
@@ -3959,6 +4017,7 @@ window.__ModuleLoader__.load({
             pythonPath: state.settings.pythonPath,
             autoInstall: Boolean(state.settings.autoInstall),
             dshExposure: state.settings.dshExposure || 'hybrid',
+            blockGoalWhileWatching: Boolean(state.settings.blockGoalWhileWatching),
             autoStart: [...(state.settings.autoStart || [])],
             defaultConnection: state.settings.defaultConnection || '',
             logToCiw: Boolean(state.settings.logToCiw),
@@ -4909,6 +4968,11 @@ window.__ModuleLoader__.load({
                 onChange: (event) => setDraft({ ...draft, dshExposure: event.target.checked ? 'hybrid' : 'full' }),
               }, label('settings.hybrid')),
               h('div', { className: 'vb-muted' }, label('settings.hybridHint')),
+              h(CheckField, {
+                checked: draft.blockGoalWhileWatching, disabled: Boolean(busy),
+                onChange: (event) => setDraft({ ...draft, blockGoalWhileWatching: event.target.checked }),
+              }, label('settings.blockGoal')),
+              h('div', { className: 'vb-muted' }, label('settings.blockGoalHint')),
               h(
                 'div',
                 { className: 'vb-actions' },
@@ -5352,6 +5416,18 @@ window.__ModuleLoader__.load({
             ctx.slots.register({ name: 'tool.call.toolview', key: API_TOOL, locale: NS }, ApiToolView),
           ),
         'virtuoso-bridge: bridge call tool view',
+      )
+      ctx.effect(
+        () => ctx.slots.inject('sidebar.session.row.trailing', () =>
+          ctx.slots.register({ name: 'sidebar.session.row.trailing', id: PANEL_ID, order: 0, locale: NS }, SessionWatchBadge),
+        ),
+        'virtuoso-bridge: session watch badge',
+      )
+      ctx.effect(
+        () => ctx.slots.inject('sidebar.workspaces.session.row.action', () =>
+          ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: PANEL_ID, order: 50, locale: NS }, SessionWatchAction),
+        ),
+        'virtuoso-bridge: session watch action',
       )
       ctx.effect(
         () =>

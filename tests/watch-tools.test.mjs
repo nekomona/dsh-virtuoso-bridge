@@ -43,16 +43,22 @@ function createStore(connections, defaultConnection = '') {
  * probe and the checker runner. Timers and the clock are injected, so a test
  * drives ticks instead of sleeping.
  */
-async function createHarness({ connections = [ALPHA], defaultConnection = '', probe, checker } = {}) {
+async function createHarness({ connections = [ALPHA], defaultConnection = '', probe, checker, host, settings } = {}) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'vb-watch-tools-'))
   const workspace = path.join(dir, 'workspace')
   await fsp.mkdir(workspace, { recursive: true })
   const clock = { at: 1_000_000 }
   const sink = createTimerSink()
   const store = createStore(connections, defaultConnection)
+  if (settings) {
+    const snapshot = store.snapshot
+    store.snapshot = () => ({ ...snapshot(), ...settings })
+    store.onChange = fn => { settings.changed = fn }
+  }
   const probes = []
   const runs = []
   const manager = {
+    ctx: host,
     ready: Promise.resolve(),
     setup: {},
     runtimes: new Map(),
@@ -146,6 +152,67 @@ async function createHarness({ connections = [ALPHA], defaultConnection = '', pr
     },
   }
 }
+
+function goalHost() {
+  const goal = { id: 'goal', revision: 3, phase: 'active', activation: 'armed', roundsStarted: 1, maxGoalRounds: 5 }
+  const calls = []
+  const services = {
+    agents: { get: id => id === 'sess_1' ? EXEC.agent : undefined },
+    goals: {
+      get: () => goal,
+      disarm() { calls.push('hold'); goal.activation = 'disarmed' },
+      resume(agent, ref) { calls.push(ref); goal.activation = 'armed'; goal.revision++ },
+    },
+  }
+  return { get: key => key === 'goals' ? new Proxy(services.goals, {}) : services[key], goal, calls, services }
+}
+
+const resourceWatch = { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<=', value: 2 } }
+
+test('goal hold is opt-in, scoped to the origin and released on last cancel or live opt-out', async t => {
+  const host = goalHost()
+  const settings = {}
+  const h = await createHarness({ host, settings })
+  t.after(() => h.dispose())
+  const first = await h.call(SUBMIT, resourceWatch)
+  assert.deepEqual(host.calls, [])
+  settings.blockGoalWhileWatching = true
+  settings.changed()
+  const second = await h.call(SUBMIT, resourceWatch)
+  await h.watcher.submit({ ...resourceWatch, request: resourceWatch, origin: { kind: 'mcp', sessionId: 'sess_1' } })
+  await h.call(CANCEL, { task: first.value.task.id })
+  assert.deepEqual(host.calls, ['hold'])
+  await h.call(CANCEL, { task: second.value.task.id })
+  assert.deepEqual(host.calls, ['hold', { id: 'goal', revision: 3 }])
+  await h.call(SUBMIT, resourceWatch)
+  settings.blockGoalWhileWatching = false
+  settings.changed()
+  assert.deepEqual(host.calls.slice(2), ['hold', { id: 'goal', revision: 4 }])
+})
+
+test('terminal brief still wakes the session before the goal hold is released', async t => {
+  const host = goalHost()
+  const h = await createHarness({ host, settings: { blockGoalWhileWatching: true } })
+  t.after(() => h.dispose())
+  h.watcher.waker = { async deliver() { host.calls.push('wake') } }
+  await h.call(SUBMIT, { ...resourceWatch, requiredConsecutive: 1 })
+  h.clock.at += 60_000
+  await h.tick()
+  await h.watcher.stateTimer.fn()
+  assert.deepEqual(host.calls, ['hold', 'wake', { id: 'goal', revision: 3 }])
+})
+
+test('watch release never rearms a changed goal or one already disarmed by DSH', async t => {
+  const host = goalHost()
+  const h = await createHarness({ host, settings: { blockGoalWhileWatching: true } })
+  t.after(() => h.dispose())
+  const first = await h.call(SUBMIT, resourceWatch)
+  host.goal.revision++
+  await h.call(CANCEL, { task: first.value.task.id })
+  const second = await h.call(SUBMIT, resourceWatch)
+  await h.call(CANCEL, { task: second.value.task.id })
+  assert.deepEqual(host.calls, ['hold'])
+})
 
 test('a resource watch is stored and the answer says it is being watched', async () => {
   const h = await createHarness()

@@ -53,6 +53,22 @@ export function apply(ctx, config = {}) {
       log,
       version: pkg.version,
     })
+    // Invalidate temporary continuation authority on the same stop edges as DSH.
+    ctx.inject(['goals'], goalCtx => {
+      goalCtx.on('session/event', (session, event) => {
+        if (event.type === 'turn/end' && ['aborted', 'max-tokens'].includes(event.data?.reason?.kind)) {
+          manager.watcher?.goalGate.forget(session.id)
+        }
+      })
+      goalCtx.on('agent/disposed', ({ agent }) => manager.watcher?.goalGate.forget(agent.id))
+      goalCtx.on('agent/error', ({ agent }) => manager.watcher?.goalGate.forget(agent.id))
+      goalCtx.on('goal/changed', ({ agent }) => {
+        // Recheck after the goal service finishes publishing the mutation.
+        queueMicrotask(() => manager.watcher?.goalGate.changed(agent.id))
+      })
+      // Cordis returns fresh service proxies. Track lifetime, not proxy identity.
+      goalCtx.effect(() => () => manager.watcher?.goalGate.held.clear(), 'virtuoso-bridge: goal holds')
+    })
     // The webserver is composed after feature plugins on a cold boot. Inject it
     // so the dashboard route is registered when the service becomes active
     // (and re-registered if it is replaced), instead of reading a one-shot

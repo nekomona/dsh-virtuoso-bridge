@@ -448,15 +448,35 @@ test('simulation meters show aggregate and expandable per-run progress without m
     assert.deepEqual(collapsed.meters.map((m) => m.value), [68.6])
     assert.ok(collapsed.words.includes('68.6%'))
     assert.ok(collapsed.words.includes('transient'))
-    assert.ok(collapsed.words.includes('00:03'))
+    assert.match(collapsed.clocks[0].text, /est:01:02/)
     collapsed.buttons.find((b) => b.text === 'Runs4').onClick()
     const view = await h.draw()
     assert.deepEqual(view.meters.map((m) => [m['aria-label'], m.max, m.value]), [
       ['Simulation progress', 100, 68.6], ['TT', 100, 100], ['FF', 100, 100], ['SS', 100, 5.8], ['DC', 100, undefined],
     ])
+    assert.equal(view.clocks[0].text.split('est:')[1], view.clocks[3].text.split('est:')[1])
     for (const text of ['Finished', 'Finalizing', 'startup', '01:02']) assert.ok(view.words.includes(text), text)
     assert.equal(view.words.filter(w => w.startsWith('next sample:')).length, 1)
     assert.equal(view.words.filter(word => word === ' / est:').length, 4)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('task clock uses the latest live run estimate anchored to the sample time', async () => {
+  const at = Date.now() - 90_000
+  const lastSample = { ok: true, at, runs: [
+    { state: 'running', etaSeconds: 300 },
+    { state: 'failed', etaSeconds: 9000 },
+    { state: 'running', phase: 'finalizing', etaSeconds: 8000 },
+    { state: 'running' },
+    { state: 'running', etaSeconds: 120 },
+  ] }
+  const h = await createHarness([{ ...WATCHING, kind: 'wait_for_simulation', lastSample }])
+  try {
+    const { clocks } = await h.draw()
+    assert.match(clocks[0].text, /est:00:04/)
+    assert.ok(clocks[0].title.endsWith(new Date(at + 300_000).toLocaleString()))
   } finally {
     await h.dispose()
   }
