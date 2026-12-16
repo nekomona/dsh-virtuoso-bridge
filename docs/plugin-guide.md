@@ -173,7 +173,7 @@ editor prefilled with the server, workdir and port. The editor's pre-save
 discovery works the same way, so a new server can be filled in, scanned, and
 matched to an existing CIW without typing a port.
 
-Advanced connection fields include jump host, SSH backend, SSH proxy, identity
+Advanced connection fields include jump host, SSH backend (Paramiko by default), SSH proxy, identity
 file, role overrides (`daemonHost`, `deployHost`, `guiHost`, `spectreHost`),
 remote scratch root, client id, notes, and sub-instances. Prefer an absolute
 remote scratch root: Virtuoso `load()` does not expand `~`, so a `~`-prefixed IL
@@ -653,7 +653,8 @@ unreachable, the failure is reported instead of hanging forever.
 
 ### SSH/OpenSSH issues
 
-- Verify `ssh` on `PATH` or explicitly choose Paramiko.
+- Verify `ssh` is on `PATH` for the daemon tunnel; the connection backend
+  defaults to Paramiko and can be switched to OpenSSH per connection.
 - For jump hosts and non-standard ports, check the connection editor’s advanced
   network/role fields.
 - Host-key conflicts require an explicit trust decision.

@@ -2636,7 +2636,7 @@ window.__ModuleLoader__.load({
           remoteScratchRoot: '',
           clientId: '',
           subInstances: [],
-          sshBackend: 'openssh',
+          sshBackend: 'paramiko',
           envShell: 'auto',
           cadenceEnvScript: '',
           identityFile: '',
@@ -2659,7 +2659,7 @@ window.__ModuleLoader__.load({
           jumpUser: base.jumpUser || '',
           sshProxy: base.sshProxy || '',
           sshMaxSessions: base.sshMaxSessions ?? '',
-          sshBackend: base.sshBackend || 'openssh',
+          sshBackend: base.sshBackend || 'paramiko',
           envShell: base.envShell || 'auto',
           cadenceEnvScript: base.cadenceEnvScript || '',
           identityFile: base.identityFile || '',
@@ -3225,7 +3225,7 @@ window.__ModuleLoader__.load({
         const openSshConnections = connections.filter(connection => {
           const host = String(connection.host ?? '').trim().toLowerCase()
           return connection.kind !== 'local' && host && !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) &&
-            !host.endsWith('.localhost') && (connection.sshBackend || 'openssh') === 'openssh'
+            !host.endsWith('.localhost') && (connection.sshBackend || 'paramiko') === 'openssh'
         })
         const attention = runtimes.filter(
           (runtime) =>
@@ -3898,7 +3898,7 @@ window.__ModuleLoader__.load({
               h(TextField, { label: label('conn.guiHost'), value: draft.guiHost || '', onChange: update('guiHost'), placeholder: 'optional role override' }),
               h(TextField, { label: label('conn.spectreHost'), value: draft.spectreHost || '', onChange: update('spectreHost'), placeholder: 'optional' }),
               h(TextField, { label: label('conn.clientId'), value: draft.clientId || '', onChange: update('clientId'), placeholder: 'optional' }),
-              h(SelectField, { label: label('conn.backend'), value: draft.sshBackend || 'openssh', onChange: update('sshBackend'), hint: label('conn.brokerHint') },
+              h(SelectField, { label: label('conn.backend'), value: draft.sshBackend || 'paramiko', onChange: update('sshBackend'), hint: label('conn.brokerHint') },
                 h('option', { value: 'openssh' }, 'openssh'),
                 h('option', { value: 'paramiko' }, 'paramiko'),
               ),
@@ -4017,7 +4017,7 @@ window.__ModuleLoader__.load({
             pythonPath: state.settings.pythonPath,
             autoInstall: Boolean(state.settings.autoInstall),
             dshExposure: state.settings.dshExposure || 'hybrid',
-            blockGoalWhileWatching: Boolean(state.settings.blockGoalWhileWatching),
+            blockGoalWhileWatching: state.settings.blockGoalWhileWatching !== false,
             autoStart: [...(state.settings.autoStart || [])],
             defaultConnection: state.settings.defaultConnection || '',
             logToCiw: Boolean(state.settings.logToCiw),

@@ -97,6 +97,32 @@ test('the task watcher switch defaults to on and survives a reload', async () =>
   })
 })
 
+test('goal check suppression defaults to on and can be turned off', async () => {
+  assert.equal(defaultSettings().blockGoalWhileWatching, true)
+  await withStore(undefined, async (store, dir) => {
+    assert.equal(store.snapshot().blockGoalWhileWatching, true)
+    await store.update({ blockGoalWhileWatching: false })
+    assert.equal(store.snapshot().blockGoalWhileWatching, false)
+    const persisted = JSON.parse(await fs.readFile(path.join(dir, 'settings.json'), 'utf8'))
+    assert.equal(persisted.blockGoalWhileWatching, false)
+  })
+  await withStore({ blockGoalWhileWatching: false }, async (store) => {
+    assert.equal(store.snapshot().blockGoalWhileWatching, false)
+  })
+})
+
+test('new connections default to Paramiko and keep an explicit OpenSSH choice', async () => {
+  await withStore(undefined, async (store) => {
+    const created = await store.upsertConnection({ name: 'lab', host: 'lab.example' })
+    assert.equal(created.sshBackend, 'paramiko')
+    const explicit = await store.upsertConnection({ name: 'legacy', host: 'legacy.example', sshBackend: 'openssh' })
+    assert.equal(explicit.sshBackend, 'openssh')
+  })
+  await withStore({ connections: [{ name: 'old', host: 'old.example' }] }, async (store) => {
+    assert.equal(store.snapshot().connections[0].sshBackend, 'paramiko')
+  })
+})
+
 test('a same-name save updates the existing connection instead of duplicating it', async () => {
   await withStore(undefined, async (store) => {
     const first = await store.upsertConnection({ name: 'lab', host: 'lab.example', user: 'designer' })

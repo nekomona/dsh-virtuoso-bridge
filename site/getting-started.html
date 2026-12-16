@@ -100,7 +100,7 @@
         </div>
         <div class="callout callout-tip">
           <span class="callout-title">Pick the SSH backend early</span>
-          <p>OpenSSH is the default backend. Paramiko exists for hosts without <code>ssh</code>, and the install continues with it only after you confirm. Test uses the same backend as the runtime, so changing the backend is a connection decision, not a per-call one.</p>
+          <p>Paramiko is the default backend for new connections. Choose OpenSSH per connection when you need its agent, proxy, certificate or multiplexing behavior. OpenSSH <code>ssh</code> is still needed for the daemon tunnel; without it, the install continues with Paramiko only after you confirm. Test uses the same backend as the runtime, so changing the backend is a connection decision, not a per-call one.</p>
         </div>
 
         <h2 id="install">Install the bundle</h2>

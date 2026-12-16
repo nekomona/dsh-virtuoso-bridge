@@ -169,13 +169,13 @@ function goalHost() {
 
 const resourceWatch = { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<=', value: 2 } }
 
-test('goal hold is opt-in, scoped to the origin and released on last cancel or live opt-out', async t => {
+test('goal hold is on by default, scoped to the origin and released on last cancel or live opt-out', async t => {
   const host = goalHost()
   const settings = {}
   const h = await createHarness({ host, settings })
   t.after(() => h.dispose())
   const first = await h.call(SUBMIT, resourceWatch)
-  assert.deepEqual(host.calls, [])
+  assert.deepEqual(host.calls, ['hold'])
   settings.blockGoalWhileWatching = true
   settings.changed()
   const second = await h.call(SUBMIT, resourceWatch)

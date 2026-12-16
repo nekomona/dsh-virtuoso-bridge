@@ -145,7 +145,7 @@ git submodule update --init virtuoso-bridge-lite
 用服务器、工作目录和端口预填编辑器。编辑器保存前的发现流程相同，因此新服务器可以
 先填写、发现，再与现有 CIW 对应，无需手工输入端口。
 
-高级字段包括 jump host、SSH backend、SSH proxy、identity file、角色覆盖
+高级字段包括 jump host、SSH backend（默认 Paramiko）、SSH proxy、identity file、角色覆盖
 （`daemonHost`、`deployHost`、`guiHost`、`spectreHost`）、远程暂存根目录、
 client id、备注和子实例。远程暂存根目录建议使用绝对路径：Virtuoso 的 `load()`
 不会展开 `~`，带 `~` 的 IL 路径会加载失败；`~/` 仍可用，并会在任何部署或上传前
@@ -493,7 +493,8 @@ origin。如果 dashboard 服务重启，刷新 DSH 页面。
 
 ### SSH / OpenSSH 问题
 
-- 确认 `ssh` 在 `PATH` 中，或显式选择 Paramiko；
+- 确认 `ssh` 在 `PATH` 中（守护进程隧道需要）；连接后端默认使用 Paramiko，
+  也可在单条连接上切换为 OpenSSH；
 - 检查连接编辑器中的 jump host、端口和角色字段；
 - 主机密钥冲突必须由用户显式信任。
 

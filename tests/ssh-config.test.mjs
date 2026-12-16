@@ -45,12 +45,12 @@ test('a resolved ssh_config port is written so the generated config reaches the 
   assert.doesNotMatch(config.text, /Port 22\n/)
 })
 
-test('the default backend keeps the OpenSSH pin', () => {
+test('the default backend is Paramiko and keeps no OpenSSH pin', () => {
   const config = buildSshConfig({
     ...base,
     connection: { host: 'host.example', user: 'designer', sshBackend: '' },
     hostKeyAlgorithms: ['ssh-ed25519'],
   })
-  assert.equal(config.pinned, true)
-  assert.match(config.text, /StrictHostKeyChecking yes/)
+  assert.equal(config.pinned, false)
+  assert.doesNotMatch(config.text, /StrictHostKeyChecking/)
 })

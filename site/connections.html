@@ -95,7 +95,7 @@
               <tr><td><code>jumpHost</code>, <code>jumpUser</code></td><td>empty</td><td>Bastion host and optional account. A jump-host key is listed separately during trust.</td></tr>
               <tr><td><code>remoteWorkDir</code></td><td>empty</td><td>Absolute remote working directory; under automatic sessions it is also the discovery filter.</td></tr>
               <tr><td><code>daemonSetup</code></td><td>empty</td><td>A shared <code>virtuoso_setup.il</code> installed by <code>virtuoso-bridge install-daemon</code>; read-only to clients.</td></tr>
-              <tr><td><code>sshBackend</code></td><td><code>openssh</code></td><td><code>openssh</code> or <code>paramiko</code>.</td></tr>
+              <tr><td><code>sshBackend</code></td><td><code>paramiko</code></td><td><code>paramiko</code> or <code>openssh</code>.</td></tr>
               <tr><td><code>sshProxy</code></td><td>empty</td><td>Paramiko SOCKS5 proxy, <code>socks5://host:port</code>.</td></tr>
               <tr><td><code>identityFile</code></td><td>empty</td><td>Writes a per-connection SSH config that includes the user's own config.</td></tr>
               <tr><td><code>sshMaxSessions</code></td><td>unset</td><td>Advanced SSH setting; maps to the upstream SSH session limit.</td></tr>
@@ -123,7 +123,7 @@
   "daemonSetup": "/opt/virtuoso-bridge/v1/virtuoso_setup.il",
   "sshPort": 22,
   "jumpHost": "",
-  "sshBackend": "openssh",
+  "sshBackend": "paramiko",
   "spectreHost": "",
   "envShell": "auto",
   "cadenceEnvScript": "/site/cadence/setup.csh",
@@ -226,7 +226,7 @@
         <p>Credential isolation is deliberate. The plugin never copies the user's <code>~/.virtuoso-bridge/.env</code>. Every Python helper is isolated from it with the plugin's empty runtime env file before <code>virtuoso_bridge</code> is imported. Helpers start from the plugin venv with <code>-E -s</code> and inherit no <code>PYTHONPATH</code>/<code>PYTHONHOME</code>/<code>VIRTUAL_ENV</code> and no ambient <code>VB_*</code> values. The venv probe refuses to report ready when <code>virtuoso_bridge</code> comes from outside the plugin venv, except an explicitly configured editable local checkout.</p>
 
         <h2 id="broker">Shared SSH commands</h2>
-        <p>To reuse SSH sessions for API calls, scripts and resource probes, select <strong>SSH backend → paramiko</strong>, save and restart the runtime. Existing OpenSSH profiles stay on OpenSSH. Resource watches can run without a Virtuoso instance.</p>
+        <p>New connections use <strong>SSH backend → paramiko</strong> by default, so API calls, scripts and resource probes reuse SSH sessions. Choose <strong>openssh</strong> to opt out, and restart the runtime after changing an existing connection. Existing OpenSSH profiles stay on OpenSSH. Resource watches can run without a Virtuoso instance.</p>
         <p>Workdir sub-instances of one saved connection share a local command broker. It opens a separate SSH session per destination, subject to the channel limit. Two saved connections never share a broker, even on the same host. The daemon tunnel is independent. See <a href="troubleshooting.html#ssh">how to check reuse</a>.</p>
 
         <h2 id="deploy">Daemon deployment</h2>

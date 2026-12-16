@@ -100,7 +100,7 @@
         </div>
         <div class="callout callout-tip">
           <span class="callout-title">尽早选定 SSH 后端</span>
-          <p>OpenSSH 是默认后端。没有 <code>ssh</code> 的主机可以改用 Paramiko，但安装要经你确认才继续。测试与运行时用同一后端，所以后端是连接级配置，不随单次调用改变。</p>
+          <p>新连接默认使用 Paramiko 后端。需要 OpenSSH 的 agent、代理、证书或多路复用行为时，可在单条连接上选择 OpenSSH。守护进程隧道仍需要 OpenSSH 的 <code>ssh</code>；缺少它时，安装要经你确认后才只用 Paramiko 继续。测试与运行时用同一后端，所以后端是连接级配置，不随单次调用改变。</p>
         </div>
 
         <h2 id="install">安装 bundle</h2>

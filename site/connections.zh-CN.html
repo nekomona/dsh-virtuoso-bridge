@@ -95,7 +95,7 @@
               <tr><td><code>jumpHost</code>、<code>jumpUser</code></td><td>空</td><td>堡垒主机和可选账号。信任时 jump 主机的密钥会单独列出。</td></tr>
               <tr><td><code>remoteWorkDir</code></td><td>空</td><td>绝对远端工作目录；在自动会话下它也是发现过滤器。</td></tr>
               <tr><td><code>daemonSetup</code></td><td>空</td><td>由 <code>virtuoso-bridge install-daemon</code> 安装的共享 <code>virtuoso_setup.il</code>；对客户端只读。</td></tr>
-              <tr><td><code>sshBackend</code></td><td><code>openssh</code></td><td><code>openssh</code> 或 <code>paramiko</code>。</td></tr>
+              <tr><td><code>sshBackend</code></td><td><code>paramiko</code></td><td><code>paramiko</code> 或 <code>openssh</code>。</td></tr>
               <tr><td><code>sshProxy</code></td><td>空</td><td>Paramiko SOCKS5 代理，<code>socks5://host:port</code>。</td></tr>
               <tr><td><code>identityFile</code></td><td>空</td><td>为这条连接生成 SSH config，其中也包含用户自己的配置。</td></tr>
               <tr><td><code>sshMaxSessions</code></td><td>未设置</td><td>高级 SSH 设置；映射到上游 SSH 会话上限。</td></tr>
@@ -123,7 +123,7 @@
   "daemonSetup": "/opt/virtuoso-bridge/v1/virtuoso_setup.il",
   "sshPort": 22,
   "jumpHost": "",
-  "sshBackend": "openssh",
+  "sshBackend": "paramiko",
   "spectreHost": "",
   "envShell": "auto",
   "cadenceEnvScript": "/site/cadence/setup.csh",
@@ -226,7 +226,7 @@
         <p>凭据隔离是有意设计。插件绝不复制用户的 <code>~/.virtuoso-bridge/.env</code>；导入 <code>virtuoso_bridge</code> 之前，插件用一个空的运行时 env 文件把每个 Python helper 与这个文件隔开。helper 以 <code>-E -s</code> 从插件 venv 启动，不继承 <code>PYTHONPATH</code>、<code>PYTHONHOME</code>、<code>VIRTUAL_ENV</code>，也拿不到环境里已有的 <code>VB_*</code> 值。只要 <code>virtuoso_bridge</code> 不是来自插件 venv，venv 探测会拒绝报告就绪，唯一例外是显式配置的 editable 本地 checkout。</p>
 
         <h2 id="broker">复用 SSH 命令连接</h2>
-        <p>要让 API 调用、脚本和资源探测复用 SSH 会话，请将 <strong>SSH 后端</strong>选为 <code>paramiko</code>，保存并重启运行时。已有 OpenSSH 连接不会自动切换。资源监视无需启动 Virtuoso 实例。</p>
+        <p>新连接默认使用 <strong>SSH 后端 → paramiko</strong>，因此 API 调用、脚本和资源探测会复用 SSH 会话。需要退出时可选择 <code>openssh</code>，修改已有连接后请重启其运行时。已有 OpenSSH 连接不会自动切换。资源监视无需启动 Virtuoso 实例。</p>
         <p>同一条已保存连接的工作目录子实例共用一个本地命令代理（broker）。代理为每个目标分别建立 SSH 会话，并限制并发通道数。即使指向同一台主机，不同连接也不会共用代理。守护进程隧道独立运行。参见<a href="troubleshooting.zh-CN.html#ssh">如何检查复用情况</a>。</p>
 
         <h2 id="deploy">守护进程部署</h2>

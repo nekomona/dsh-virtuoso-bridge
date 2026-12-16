@@ -1,9 +1,10 @@
 # Sharing SSH command connections
 
-Select **paramiko** in the saved connection's **SSH backend** field and restart
-its runtime. The plugin does not convert existing OpenSSH profiles: their agent,
-proxy, certificate and multiplexing behavior is unchanged. The daemon forward
-is still independent. A resource watch needs no running Virtuoso instance.
+New connections use **paramiko** as their **SSH backend** by default. Select
+**openssh** on a connection to opt out, then restart its runtime. The plugin
+does not convert existing OpenSSH profiles: their agent, proxy, certificate and
+multiplexing behavior is unchanged. The daemon forward is still independent. A
+resource watch needs no running Virtuoso instance.
 
 One local broker per saved connection accepts authenticated loopback requests
 from the API sidecar, script processes, and remote probes. Each destination has

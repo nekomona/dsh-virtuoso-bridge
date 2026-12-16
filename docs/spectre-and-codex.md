@@ -31,7 +31,7 @@ Submit this example with DSH's virtuoso_bridge_watch_submit or MCP's vbridge_tas
 
 ## DSH sessions and automatic goals
 
-A rotating **VB** badge marks sessions with an active watch. To avoid repeated automatic goal turns during a long simulation, open Virtuoso Bridge settings → **Defaults**, enable **Pause automatic goal checks while monitoring tasks**, and select **Save defaults**. This is off by default.
+A rotating **VB** badge marks sessions with an active watch. To avoid repeated automatic goal turns during a long simulation, Virtuoso Bridge pauses automatic goal checks for the submitting session while its watches are active. This is on by default; clear **Pause automatic goal checks while monitoring tasks** under Virtuoso Bridge settings → **Defaults** and select **Save defaults** to turn it off.
 
 The option applies to the submitting DSH session, not MCP watches or other sessions. Watch notifications can still arrive while other tasks are running. Automatic checks can resume after the last watch ends. If you restart DSH or reload the session, explicitly resume the goal to rearm it.
 

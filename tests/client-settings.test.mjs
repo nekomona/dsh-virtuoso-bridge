@@ -208,6 +208,7 @@ function createState(overrides = {}) {
       installSshExtra: true,
       defaultRemoteScratchRoot: '',
       taskWatcher: true,
+      blockGoalWhileWatching: true,
     },
     mcp: {
       enabled: true,
@@ -735,17 +736,17 @@ test('a secret the credentials service no longer holds offers a new one', async 
   }
 })
 
-test('goal check suppression is opt-in and saved with defaults', async t => {
+test('goal check suppression is on by default and can be saved off with defaults', async t => {
   const h = await createHarness()
   t.after(() => h.dispose())
   const defaults = await h.open('Defaults')
   const option = defaults.checks.find(check => check.text.includes('Pause automatic goal checks'))
-  assert.equal(option.checked, false)
-  option.onChange({ target: { checked: true } })
+  assert.equal(option.checked, true)
+  option.onChange({ target: { checked: false } })
   const page = await h.draw()
   await page.buttons.find(button => button.text.includes('Save defaults')).onClick()
   await settle()
-  assert.equal(h.calls.find(call => call.action === 'setup.configure').payload.settings.blockGoalWhileWatching, true)
+  assert.equal(h.calls.find(call => call.action === 'setup.configure').payload.settings.blockGoalWhileWatching, false)
 })
 
 test('hybrid controls configure DSH and MCP independently', async t => {
