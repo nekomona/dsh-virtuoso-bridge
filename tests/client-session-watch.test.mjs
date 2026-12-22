@@ -5,7 +5,7 @@ import test from 'node:test'
 const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
 
 test('trailing VB badge shares one dashboard stream and tracks only active DSH watches', async t => {
-  let definition, badge, action, opened, subscribe
+  let definition, badge, action, opened, subscribe, watchStatus
   const streams = [], styles = [], cleanups = []
   const react = {
     createElement: (type, props, ...children) => ({ type, props, children }),
@@ -35,6 +35,7 @@ test('trailing VB badge shares one dashboard stream and tracks only active DSH w
       register(slot, component) {
         if (slot.name === 'sidebar.session.row.trailing') badge = component
         if (slot.name === 'sidebar.workspaces.session.row.action') action = component
+        if (slot.name === 'conversation.session.panel.activity.item.status' && slot.key === 'virtuoso-bridge') watchStatus = component
       },
     },
   })
@@ -48,6 +49,7 @@ test('trailing VB badge shares one dashboard stream and tracks only active DSH w
   const icon = badge({ sessionId: 'a' })
   assert.deepEqual(icon.children, ['VB'])
   assert.equal(icon.props.className, 'vb-session-watch')
+  for (const status of ['waiting', 'running']) assert.deepEqual(watchStatus({ status, itemId: 'demo' }), icon)
   assert.match(styles.join(''), /\.vb-session-watch::before\{[^}]*animation:vb-watch-orbit/)
   assert.equal(badge({ sessionId: 'b' }), null)
   assert.equal(action({ sessionId: 'b' }), null)

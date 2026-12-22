@@ -78,6 +78,8 @@ window.__ModuleLoader__.load({
       'clear': 'Clear',
       'section.connections': 'Server connections',
       'section.agents': 'Agent activity',
+      'section.watched': 'Watched tasks',
+      'runtime.show': 'Open Virtuoso Bridge',
       'section.caches': 'Local cache storage',
       'section.storage': 'Storage',
       'section.actions': 'Ongoing actions',
@@ -399,6 +401,9 @@ window.__ModuleLoader__.load({
       'tasks.length': 'Estimated duration',
       'tasks.runs': 'Runs',
       'tasks.finalizing': 'Finalizing',
+      'tasks.pending': 'Pending',
+      'tasks.setup': 'Setting up',
+      'tasks.processing': 'Processing',
       'tasks.running': 'Running',
       'tasks.finished': 'Finished',
       'tasks.failed': 'Failed',
@@ -414,6 +419,9 @@ window.__ModuleLoader__.load({
       'mcp.codexHint': 'Only share this key with trusted agents. They supply the destination UUID per watch. Resume may start a model turn.',
       'mcp.codexInvalid': 'Not saved. Enter an absolute path ending in codex or codex.exe, or leave blank for PATH.',
       'tasks.elapsed': 'Elapsed',
+      'tasks.startTime': 'Start',
+      'tasks.endTime': 'ETA',
+      'tasks.left': 'Remaining',
       'mcp.codexDraft': 'Not saved. Press Enter or leave these fields to save. Esc discards edits.',
       'tasks.session': 'Session',
       'tasks.key': 'MCP key',
@@ -508,6 +516,8 @@ window.__ModuleLoader__.load({
       'clear': '清理',
       'section.connections': '服务器连接',
       'section.agents': '智能体活动',
+      'section.watched': '监控中的任务',
+      'runtime.show': '打开 Virtuoso 桥接面板',
       'section.caches': '本地缓存存储',
       'section.storage': '存储',
       'section.actions': '进行中的操作',
@@ -829,6 +839,9 @@ window.__ModuleLoader__.load({
       'tasks.length': '预计总时长',
       'tasks.runs': '运行明细',
       'tasks.finalizing': '正在收尾',
+      'tasks.pending': '等待中',
+      'tasks.setup': '准备中',
+      'tasks.processing': '处理中',
       'tasks.running': '运行中',
       'tasks.finished': '已完成',
       'tasks.failed': '失败',
@@ -844,6 +857,9 @@ window.__ModuleLoader__.load({
       'mcp.codexHint': '仅向可信智能体提供此密钥。智能体为每个监控任务指定目标会话 UUID。恢复会话可能触发模型调用。',
       'mcp.codexInvalid': '尚未保存。请输入以 codex 或 codex.exe 结尾的绝对路径，或留空搜索 PATH。',
       'tasks.elapsed': '已用时间',
+      'tasks.startTime': '开始时间',
+      'tasks.endTime': '预计完成',
+      'tasks.left': '剩余时间',
       'mcp.codexDraft': '尚未保存。按回车或离开这些字段即可保存，按 Esc 放弃修改。',
       'tasks.session': '会话',
       'tasks.key': 'MCP 密钥',
@@ -1147,8 +1163,31 @@ window.__ModuleLoader__.load({
 .vb-task-next{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .vb-btn.vb-trash{padding:4px 6px;line-height:0}
 .vb-task-meter{min-width:0;font-variant-numeric:tabular-nums}
-.vb-task-meter progress{display:block;width:100%;height:8px;margin:3px 0;accent-color:var(--dsw-alias-brand-primary)}
+.vb-task-meter [data-sim]{--vb-bar:black}
+.vb-task-meter [data-sim="running"]{--vb-bar:var(--dsw-alias-state-success-primary)}
+.vb-task-meter [data-sim="failed"]{--vb-bar:var(--dsw-alias-state-error-primary)}
+.vb-task-meter [data-sim="finished"]{--vb-bar:gray}
+.vb-sim-bar,.vb-sim-strip{display:flex;margin:3px 0;height:8px;overflow:hidden;border-radius:4px;box-shadow:0 0 0 1px var(--dsw-alias-border-l1)}
+.vb-sim-strip{gap:2px;height:6px}
+.vb-sim-strip>span{flex:1;background:var(--vb-bar)}
+.vb-sim-bar{position:relative;background:color-mix(in srgb,var(--dsw-alias-label-tertiary) 22%,transparent)}
+.vb-sim-bar progress{appearance:none;display:block;width:100%;height:100%;border:0;background:transparent}
+.vb-sim-bar progress::-webkit-progress-bar{background:transparent}
+.vb-sim-bar progress::-webkit-progress-value{background:var(--vb-bar)}
+.vb-sim-bar progress::-moz-progress-bar{background:var(--vb-bar)}
+.vb-sim-bar progress:indeterminate{opacity:0}
+.vb-sim-bar[data-fill="solid"]{background:var(--vb-bar)}
+.vb-sim-bar[data-fill="progress"]:has(progress[value="0"]){box-shadow:inset 2px 0 var(--vb-bar),0 0 0 1px var(--dsw-alias-border-l1)}
+.vb-sim-bar[data-fill="bounce"]::after{content:"";position:absolute;inset:0 75% 0 0;background:var(--vb-bar);border-radius:inherit;animation:vb-sim-bounce 1s ease-in-out infinite alternate}
+@keyframes vb-sim-bounce{to{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.vb-sim-bar[data-fill="bounce"]::after{animation:none;transform:translateX(150%)}}
 .vb-task{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vb-watch-preview{width:min(340px,78vw);max-width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere;font-size:12px;line-height:1.45;color:var(--dsw-alias-label-primary)}
+.vb-watch-preview .vb-clock{margin-top:8px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;white-space:normal;font:inherit}
+.vb-watch-preview .vb-clock time,.vb-watch-preview .vb-clock b{font:12px/1.45 ui-monospace,Consolas,monospace;text-align:right;color:var(--dsw-alias-label-primary)}
+.vb-watch-preview .vb-clock time span{display:inline}
+.vb-environment-host{margin-inline-start:6px;color:var(--dsw-alias-label-tertiary)}
+.vb-task:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent)}
 .vb-task+.vb-task{border-top:1px solid var(--dsw-alias-border-l1);padding-top:10px}
 .vb-task-brief{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow:auto;max-height:240px}
 .vb-storage-link{color:var(--dsw-alias-brand-primary);font-size:12px;text-decoration:none;cursor:pointer}
@@ -1818,6 +1857,9 @@ window.__ModuleLoader__.load({
         React.useEffect(() => {
           if (props.defaultOpen !== undefined) setOpen(Boolean(props.defaultOpen))
         }, [props.defaultOpen])
+        React.useEffect(() => {
+          if (props.reveal) setOpen(true)
+        }, [props.reveal, setOpen])
         return h(
           'section',
           { className: `vb-section${props.className ? ` ${props.className}` : ''}` },
@@ -2713,7 +2755,7 @@ window.__ModuleLoader__.load({
 
       // Pure presentation helpers, exposed for the Node tests. DSH only reads
       // inject/apply from the plugin object, so this stays internal.
-      apply.__test = { groupConnections, groupTasks, connectionTargets, instanceOwner, normalizeRemotePath, instanceErrorHint, daemonCompatibility }
+      apply.__test = { groupConnections, groupTasks, connectionTargets, instanceOwner, normalizeRemotePath, instanceErrorHint, daemonCompatibility, openTaskWatcher }
 
       function historyTypeKey(kind) {
         const text = String(kind || '')
@@ -3002,22 +3044,29 @@ window.__ModuleLoader__.load({
         if (finish >= now && finish <= 8.64e15) return finish
       }
 
-      function TaskClock({ task, sample = {}, watching, now }) {
+      function slowestRun(runs, task, now) {
+        let finish, progress, lowest
+        for (const run of runs) {
+          if (run.state === 'finished' || run.state === 'failed' || run.phase === 'finalizing' || run.progress === 100) continue
+          const p = run.progress
+          const measured = Number.isFinite(p) && p >= 0 && p < 100
+          if (measured) lowest = Math.min(lowest ?? p, p)
+          const eta = estimatedFinish(run, run.startedAt || task.createdAt, task.lastSample?.at || now, now)
+          if (eta != null && (finish == null || eta > finish)) {
+            finish = eta
+            progress = measured ? p : undefined
+          }
+        }
+        return { finish, progress: progress ?? lowest }
+      }
+
+      function TaskClock({ task, sample = {}, watching, now, runFinish, preview }) {
         const at = task.lastSample?.at || now
         const stop = sample.endedAt || (!watching && (task.lastSample?.endedAt || task.lastSample?.at || task.updatedAt)) || undefined
         const actual = Number.isFinite(sample.runtimeSeconds) ? sample.runtimeSeconds : undefined
         const start = sample.startedAt || (stop && actual != null ? stop - actual * 1000 : task.createdAt)
         const elapsed = actual ?? (((watching ? now : stop) - start) / 1000)
-        let finish
-        if (watching) {
-          if (Array.isArray(sample.runs)) {
-            for (const run of sample.runs) {
-              const candidate = estimatedFinish(run, run.startedAt || task.createdAt, at, now)
-              if (candidate != null && (finish == null || candidate > finish)) finish = candidate
-            }
-          }
-          finish ??= estimatedFinish(sample, start, at, now)
-        }
+        const finish = watching ? runFinish ?? estimatedFinish(sample, start, at, now) : undefined
         const end = watching ? finish : stop
         const stamp = ms => ms ? new Date(ms).toLocaleString() : '--:--'
         const time = ms => {
@@ -3032,11 +3081,18 @@ window.__ModuleLoader__.load({
           finish && start && finish >= start ? label('tasks.length') + ': ' + etaDuration((finish - start) / 1000) : '',
           stamp(end),
         ].filter(Boolean).join(' · ')
+        const remaining = clockDuration(Math.max(0, Math.ceil((finish - now) / 60000) * 60))
+        if (preview) return h('div', { className: 'vb-clock vb-muted', title },
+          h('span', null, label('tasks.elapsed')), h('b', null, clockDuration(elapsed)),
+          h('span', null, label('tasks.left')), h('b', null, remaining),
+          h('span', null, label('tasks.startTime')), time(start),
+          h('span', null, label('tasks.endTime')), finish ? time(finish) : h('b', null, '--:--'),
+        )
         return h('div', { className: 'vb-clock vb-muted', title, 'aria-label': title },
           time(start), h('i', null),
           h('span', null, h('b', null, clockDuration(elapsed)),
             watching ? ' / ' + label('tasks.eta') : null,
-            watching ? h('b', null, clockDuration(Math.max(0, Math.ceil((finish - now) / 60000) * 60))) : null),
+            watching ? h('b', null, remaining) : null),
           h('i', null), time(end),
         )
       }
@@ -3051,27 +3107,85 @@ window.__ModuleLoader__.load({
         return h('span', { className: 'vb-task-next' }, label('tasks.next') + ': ' + relativeTimeUntil(task.nextSampleAt))
       }
 
-      function SimulationProgress({ sample, name, watching, task, now }) {
-        const { progress, phase, state } = sample
+      function runStatus({ state, phase, progress }) {
+        if (['failed', 'error'].includes(state) || ['failed', 'error'].includes(phase)) return 'failed'
+        if (state === 'finished' || phase === 'finished') return 'finished'
+        // Spectre reports running/waiting before the start receipt arrives.
+        if (['waiting', 'pending', 'queued'].includes(phase) || ['waiting', 'pending', 'queued'].includes(state)) return 'pending'
+        if (['setup', 'initializing', 'startup'].includes(phase) && !(progress > 0)) return 'setup'
+        return 'running'
+      }
+
+      function taskStatus(task, sample, states) {
+        const own = runStatus(sample)
+        if (task.state === 'error' || sample.ok === false || own === 'failed' || states.includes('failed')) return 'failed'
+        if (own === 'finished') return 'finished'
+        if (states.includes('running')) return 'running'
+        if (states.includes('setup')) return 'setup'
+        if (states.includes('pending')) return 'pending'
+        if (states.length) return task.state === 'watching' ? 'processing' : 'finished'
+        if (task.brief?.criterion === 'failed') return 'failed'
+        if (task.brief?.criterion === 'finished') return 'finished'
+        if (task.state === 'watching' && ['processing', 'postprocessing', 'post-processing'].includes(sample.phase)) return 'processing'
+        if (task.state === 'watching' && !sample.state && !sample.phase && !Number.isFinite(sample.progress)) return 'setup'
+        return own
+      }
+
+      function SimulationBar({ tone, value, title, watching }) {
+        const fill = watching && value == null && ['setup', 'processing', 'running'].includes(tone) ? 'bounce'
+          : tone === 'pending' || value == null || (tone === 'failed' && value === 0) ? 'solid' : 'progress'
+        return h('div', { className: 'vb-sim-bar', 'data-sim': tone, 'data-fill': fill },
+          h('progress', { max: 100, value: fill === 'bounce' ? undefined : value, 'aria-label': title }),
+        )
+      }
+
+      function SimulationProgress({ sample, name, watching, task, now, preview }) {
+        const { phase, state } = sample
+        const runs = !name && Array.isArray(sample.runs) ? sample.runs : []
+        const states = runs.map(runStatus)
+        const tone = name ? runStatus(sample) : taskStatus(task, sample, states)
+        const terminal = state === 'finished' || state === 'failed' || state === 'error'
+        const slowest = watching && !terminal && Array.isArray(sample.runs) ? slowestRun(sample.runs, task, now) : null
+        const progress = tone === 'setup' || tone === 'processing' ? undefined : slowest?.progress ?? sample.progress
         const measured = Number.isFinite(progress) && progress >= 0 && progress <= 100
-        const terminal = state === 'finished' || state === 'failed'
-        const finalizing = watching && !terminal && (progress === 100 || phase === 'finalizing')
-        const status = finalizing ? label('tasks.finalizing')
-          : terminal || state === 'running' ? label('tasks.' + state) : state
+        const finalizing = watching && tone === 'running' && (progress === 100 || phase === 'finalizing')
+        const status = label('tasks.' + (finalizing ? 'finalizing' : tone))
         const title = name || label('tasks.percent')
         return h('div', { className: 'vb-task-meter' },
           h('div', { className: 'vb-row vb-wrap vb-muted' },
             h('span', { className: 'vb-strong vb-ellipsis', title }, title),
             measured ? h('span', null, Number(progress.toFixed(1)) + '%') : null,
             status ? h('span', null, status) : null,
-            phase && phase !== state && !finalizing ? h('span', null, phase) : null,
+            phase && phase !== state && phase !== tone && !finalizing ? h('span', null, phase) : null,
             !name && watching ? h(NextSample, { task }) : null,
           ),
-          measured || (watching && !terminal)
-            ? h('progress', { max: 100, value: measured ? progress : undefined, 'aria-label': title })
-              : null,
-          h(TaskClock, { task, sample, watching: watching && !terminal, now }),
+          measured || watching || name || runs.length || tone === 'failed' || tone === 'finished'
+            ? h(SimulationBar, { tone, watching, value: measured ? progress : undefined, title }) : null,
+          runs.length > 1 ? h('div', { className: 'vb-sim-strip', role: 'group', 'aria-label': label('tasks.runs') },
+            runs.map((run, index) => {
+              const description = (run.name || '#' + (index + 1)) + ': ' + label('tasks.' + states[index])
+              return h('span', { key: index, 'data-sim': states[index], role: 'img', title: description, 'aria-label': description })
+            }),
+          ) : null,
+          h(TaskClock, { task, sample, watching: watching && !terminal, now, runFinish: slowest?.finish, preview }),
         )
+      }
+
+      // A tab can mount after the overlay closes. Keep only the latest jump,
+      // and let the matching row consume it after its ancestors have unfolded.
+      function openTaskWatcher(task) {
+        ctx.sidebarRight.openTab(KIND)
+        publishState({ taskJump: { connectionId: task.connectionId, id: task.id, until: Date.now() + 15_000 } })
+      }
+
+      function focusTaskRow(element, jump) {
+        if (!element) return
+        window.requestAnimationFrame(() => {
+          if (!element.isConnected || stateChannel.taskJump !== jump || Date.now() > jump.until) return
+          element.focus({ preventScroll: true })
+          element.scrollIntoView({ block: 'center', inline: 'nearest' })
+          publishState({ taskJump: null })
+        })
       }
 
       function TaskRow(props) {
@@ -3091,11 +3205,26 @@ window.__ModuleLoader__.load({
           return () => clearInterval(timer)
         }, [watching])
         const now = Math.max(tick, sample?.at || 0)
+        const meter = simulation ? h(SimulationProgress, { sample: sample || {}, watching, task, now, preview: props.preview }) : h('div', { className: 'vb-task-meter' },
+          watching ? h(SimulationBar, { tone: 'processing', watching, title: label('tasks.kind.resource') }) : null,
+          h(TaskClock, { task, watching, now, preview: props.preview }),
+          h('div', { className: 'vb-row vb-wrap vb-muted' },
+            h('span', null, `${label('tasks.progress')}: ${task.consecutive}/${task.requiredConsecutive}`),
+            watching ? h(NextSample, { task }) : null,
+          ),
+        )
+        if (props.preview) return h('div', { className: 'vb-watch-preview' },
+          h('div', { className: 'vb-muted' }, [props.connectionName, task.subInstanceId, task.condition].filter(Boolean).join(' · ')),
+          meter,
+        )
         const session = task.origin?.kind === 'dsh' && task.origin.sessionId
         const sampleText = sample ? (sample.ok ? sample.summary || '' : sample.error || '') : ''
         return h(
           'div',
-          { className: 'vb-task' },
+          {
+            className: 'vb-task', tabIndex: -1, role: 'group', 'aria-label': task.label || task.id,
+            ref: props.jump ? element => focusTaskRow(element, props.jump) : undefined,
+          },
           h(
             'div',
             { className: 'vb-row vb-wrap' },
@@ -3106,15 +3235,11 @@ window.__ModuleLoader__.load({
           ),
           !session ? h('div', { className: 'vb-muted vb-ellipsis', title: source }, source) : null,
           task.condition ? h('div', { className: 'vb-muted vb-mono' }, task.condition) : null,
-          simulation ? h(SimulationProgress, { sample: sample?.ok === false ? {} : sample || {}, watching, task, now }) : h(TaskClock, { task, watching, now }),
+          meter,
           runs.length ? h(Section, { title: label('tasks.runs'), count: runs.length, defaultOpen: false },
             runs.map((run, index) => h(SimulationProgress, {
               key: index, task, now, sample: run, name: run.name || '#' + (index + 1), watching,
             })),
-          ) : null,
-          !simulation ? h('div', { className: 'vb-row vb-wrap vb-muted' },
-            h('span', null, `${label('tasks.progress')}: ${task.consecutive}/${task.requiredConsecutive}`),
-            watching ? h(NextSample, { task }) : null,
           ) : null,
           task.staleReason ? h('div', { className: 'vb-muted' }, task.staleReason) : null,
           h(
@@ -3149,7 +3274,8 @@ window.__ModuleLoader__.load({
         const { group, busy, invoke, sessionName, openSession } = props
         const active = group.tasks.filter(task => task.state === 'watching')
         const history = group.tasks.filter(task => task.state !== 'watching')
-        const row = task => h(TaskRow, { key: task.id, task, busy, invoke, sessionName, openSession })
+        const row = task => h(TaskRow, { key: task.id, task, busy, invoke, sessionName, openSession,
+          jump: task === props.target ? props.jump : undefined })
         const title = group.known ? group.label : `${label('tasks.unknownConnection')}: ${group.label}`
         return h(
           'div',
@@ -3167,6 +3293,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'vb-group-body' }, active.map(row),
             history.length ? h(Section, {
               title: label('tasks.history'), count: history.length, defaultOpen: false, alwaysShowActions: true,
+              reveal: history.includes(props.target) ? props.jump : undefined,
               actions: h(TrashButton, { title: label('tasks.cleanHistory'),
                 disabled: Boolean(busy) || !history.some(task => TASK_TERMINAL_STATES.includes(task.state) && !['pending', 'leased'].includes(task.brief?.state)),
                 onClick: () => {
@@ -3196,6 +3323,9 @@ window.__ModuleLoader__.load({
         const runtimes = state.runtimes || []
         const actions = state.actions || []
         const tasks = state.tasks || []
+        const jump = stateChannel.taskJump
+        const target = jump && Date.now() <= jump.until
+          ? tasks.find(task => task.connectionId === jump.connectionId && task.id === jump.id) : undefined
         // A satisfied task no longer samples even when its brief awaits acknowledgement.
         const taskGroups = groupTasks(tasks, connections)
         const agents = state.agents || []
@@ -3463,12 +3593,12 @@ window.__ModuleLoader__.load({
           ),
           h(
             Section,
-            { title: label('section.tasks'), count: tasks.length, defaultOpen: true },
+            { title: label('section.tasks'), count: tasks.length, defaultOpen: true, reveal: target ? jump : undefined },
             tasks.length
               ? h(
                   'div',
                   { className: 'vb-card vb-task-list' },
-                  taskGroups.map(group => h(TaskGroup, { key: group.key, group, busy, invoke, sessionName, openSession })),
+                  taskGroups.map(group => h(TaskGroup, { key: group.key, group, busy, invoke, sessionName, openSession, target, jump })),
                 )
               : h('div', { className: 'vb-card flat vb-muted' }, label('tasks.empty')),
           ),
@@ -5328,6 +5458,98 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'vb-main-panel' }, h(ConfigPage))
       }
 
+      function EnvironmentConnections({ dismissOverlay }) {
+        const { state } = useBridgeState()
+        const rows = []
+        for (const runtime of state?.runtimes || []) {
+          // A live SSH tunnel alone is not an established Virtuoso connection.
+          if (runtime.state !== 'running' || (runtime.connectionStatus && runtime.connectionStatus !== 'ok') ||
+              runtime.health?.daemonResponsive === false) continue
+          const connection = state.connections?.find(item => item.id === runtime.connectionId)
+          if ((runtime.kind || connection?.kind) !== 'remote') continue
+          const name = [runtime.name || connection?.name || runtime.connectionId, runtime.subInstanceName].filter(Boolean).join(' / ')
+          const host = runtime.host || connection?.host
+          const title = [name, host, stateLabel(runtime.state), label('runtime.show')].filter(Boolean).join(' · ')
+          rows.push(h('div', { key: runtime.id, 'data-session-panel-row': '' },
+            h('button', {
+              type: 'button', 'data-row-part': 'body', title, 'aria-label': title,
+              onClick: () => { ctx.sidebarRight.openTab(KIND); dismissOverlay() },
+            },
+              h('span', { 'data-row-part': 'icon', 'aria-hidden': true }, h(BridgeMark, { size: 16 })),
+              h('span', { 'data-row-part': 'content' }, name,
+                host && host !== name ? h('span', { className: 'vb-environment-host' }, host) : null),
+            ),
+            h('span', { 'data-row-part': 'trailing' }, h(Pill, { state: runtime.state })),
+          ))
+        }
+        return rows.length ? rows : null
+      }
+
+      function sessionWatches(state, sessionId) {
+        return (state?.tasks || []).filter(task => task.state === 'watching' &&
+          task.origin?.kind === 'dsh' && task.origin.sessionId === sessionId)
+      }
+
+      // Watch ids are unique within a connection, not across the dashboard.
+      const activityItemId = task => JSON.stringify([task.connectionId, task.id])
+
+      function observeWatches(sessionId) {
+        let previous, items = []
+        return {
+          subscribe: subscribeBridgeState,
+          getSnapshot() {
+            const state = stateChannel.state
+            if (state === previous) return items
+            previous = state
+            const watches = sessionWatches(state, sessionId)
+            const subject = task => task.label || task.condition || shortId(task.id)
+            const counts = new Map()
+            for (const task of watches) counts.set(subject(task), (counts.get(subject(task)) || 0) + 1)
+            items = watches.map(task => {
+              const sample = task.lastSample || {}
+              const tone = taskStatus(task, sample, (sample.runs || []).map(runStatus))
+              const pending = task.kind === 'wait_for_resource' || tone === 'pending'
+              const name = subject(task)
+              const connection = state.connections?.find(item => item.id === task.connectionId)
+              return {
+                id: activityItemId(task), text: counts.get(name) > 1 ? `${name} · ${connection?.name || task.connectionId}` : name,
+                status: tone === 'failed' ? 'failed' : pending ? 'waiting' : 'running',
+                time: tone === 'failed' ? sample.at : task.createdAt,
+                action: { kind: 'goto', onClick: () => openTaskWatcher(task) },
+              }
+            })
+            return items
+          },
+        }
+      }
+
+      function WatchDetails({ sessionId, itemId }) {
+        const { state } = useBridgeState()
+        const task = sessionWatches(state, sessionId).find(item => activityItemId(item) === itemId)
+        if (!task) return null
+        const connectionName = state.connections?.find(item => item.id === task.connectionId)?.name || task.connectionId
+        return h(TaskRow, { key: itemId, task, preview: true, connectionName })
+      }
+
+      ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'virtuoso-bridge: locale')
+      // The native session panel owns hover placement, timers and goto dismissal.
+      ctx.inject?.(['sessionPanelActivities'], panel => {
+        panel.effect(() => panel.sessionPanelActivities.register({
+          id: PANEL_ID, title: () => label('section.watched'), order: 310, observe: observeWatches,
+        }), 'virtuoso-bridge: watched tasks')
+      })
+      ctx.effect(() => ctx.slots.inject('conversation.session.panel.environment.row', () =>
+        ctx.slots.register({ name: 'conversation.session.panel.environment.row', id: PANEL_ID, order: 50, locale: NS }, EnvironmentConnections),
+      ), 'virtuoso-bridge: environment connections')
+      for (const [name, component] of [
+        ['conversation.session.panel.activity.icon', PanelIcon],
+        ['conversation.session.panel.activity.item.status', watchIcon],
+        ['conversation.session.panel.activity.item.details', WatchDetails],
+      ]) {
+        ctx.effect(() => ctx.slots.inject(name, () => ctx.slots.register({ name, key: PANEL_ID, locale: NS }, component)),
+          'virtuoso-bridge: ' + name)
+      }
+
       function RuntimeOpener(props) {
         const { state } = useBridgeState()
         const sessionId = props?.sessionId
@@ -5396,7 +5618,6 @@ window.__ModuleLoader__.load({
         )
       }
 
-      ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'virtuoso-bridge: locale')
       ctx.effect(() => {
         const style = document.createElement('style')
         style.textContent = SCRIPT_CSS

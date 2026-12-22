@@ -169,6 +169,14 @@ function goalHost() {
 
 const resourceWatch = { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<=', value: 2 } }
 
+test('active session watches remain navigable past the dashboard connection cap', async t => {
+  const h = await createHarness()
+  t.after(() => h.dispose())
+  for (let i = 0; i < 21; i++) await h.call(SUBMIT, resourceWatch)
+  assert.equal(h.watcher.stateTasks({ includeOrigin: true }).length, 21)
+  assert.equal(h.watcher.stateTasks().length, 20)
+})
+
 test('goal hold is on by default, scoped to the origin and released on last cancel or live opt-out', async t => {
   const host = goalHost()
   const settings = {}

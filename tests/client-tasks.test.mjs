@@ -170,7 +170,10 @@ function createRenderer() {
       return
     }
     out.types.push(node.type)
+    if (node.props?.className === 'vb-task' && node.props.ref) out.jumpRows.push(node.props)
     if (node.type === 'progress') out.meters.push(node.props)
+    if (node.props?.className === 'vb-sim-bar') out.bars.push([node.props['data-sim'], node.props['data-fill']])
+    if (node.type === 'span' && node.props?.['data-sim']) out.segments.push([node.props['data-sim'], node.props.title])
     if (node.props?.onDoubleClick) out.links.push({ ...node.props, text: textOf(node) })
     if (node.props?.className === 'vb-clock vb-muted') out.clocks.push({ ...node.props, text: textOf(node) })
     if (typeof node.props?.onClick === 'function') {
@@ -184,7 +187,7 @@ function createRenderer() {
     cleanups,
     render(component, props) {
       hook = 0
-      const out = { words: [], types: [], buttons: [], meters: [], clocks: [], links: [] }
+      const out = { words: [], types: [], buttons: [], meters: [], bars: [], segments: [], clocks: [], links: [], jumpRows: [] }
       walk(component(props), out, 'panel')
       return { ...out, text: out.words.join('\n') }
     },
@@ -194,6 +197,10 @@ function createRenderer() {
 function applyPlugin(plugin, { registrations, locale }) {
   const disposers = []
   const ctx = {
+    inject(names, apply) {
+      if (names.includes('sessionPanelActivities')) apply(ctx)
+    },
+    sessionPanelActivities: { register(activity) { locale.activity = activity; return () => { delete locale.activity } } },
     locale: {
       bind: () => (key) => locale.maps.en?.[key] ?? key,
       register: (_namespace, maps) => {
@@ -217,7 +224,7 @@ function applyPlugin(plugin, { registrations, locale }) {
       },
     },
     sidebarRightTabs: { register: () => () => {} },
-    sidebarRight: {},
+    sidebarRight: { openTab: kind => { locale.openedTab = kind } },
     layout: { selectPanel() {} },
     get: name => name === 'uiWorkspace' ? { openSession: id => { locale.opened = id } } : undefined,
   }
@@ -247,7 +254,7 @@ async function createHarness(tasks, stateOverrides = {}) {
   const document = createDocumentStub()
   const { react, cleanups, render } = createRenderer()
   let definition
-  const window = { confirm: message => locale.confirm?.(message), __ModuleLoader__: { load: (value) => { definition = value } } }
+  const window = { requestAnimationFrame: fn => fn(), confirm: message => locale.confirm?.(message), __ModuleLoader__: { load: (value) => { definition = value } } }
   new Function('window', 'document', 'require', CLIENT_SOURCE)(window, document, () => react)
   const plugin = definition.factory(() => react)
   const registrations = []
@@ -285,6 +292,9 @@ async function createHarness(tasks, stateOverrides = {}) {
   return {
     calls,
     locale,
+    slot(name, props) {
+      return render(registrations.find(entry => entry.definition.name === 'conversation.session.panel.' + name).component, props)
+    },
     helpers: plugin.apply.__test,
     /** The panel needs one render to open the state channel and one to read it. */
     async draw() {
@@ -317,6 +327,37 @@ async function createHarness(tasks, stateOverrides = {}) {
 function taskButtons(rendered) {
   return rendered.buttons.filter((button) => button.path.includes('TaskRow'))
 }
+
+test('task navigation opens folded queue and history, focusing only the requested connection and task', async t => {
+  const other = { ...WATCHING, id: SATISFIED.id, label: 'same id on another connection' }
+  const h = await createHarness([other, SATISFIED, DELIVERED])
+  t.after(() => h.dispose())
+  const initial = await h.draw()
+  initial.buttons.find(button => button.text.startsWith('Task queue')).onClick()
+  assert.ok(!(await h.draw()).words.includes(other.label))
+  h.helpers.openTaskWatcher({ ...SATISFIED })
+  assert.equal(h.locale.openedTab, 'virtuoso-bridge')
+  await h.draw() // Queue unfolds, then the matching history section mounts.
+  const view = await h.draw()
+  assert.deepEqual(view.jumpRows.map(row => row['aria-label']), [SATISFIED.label])
+  const [row] = view.jumpRows
+  assert.equal(row.tabIndex, -1)
+  const calls = []
+  row.ref({ isConnected: true, focus: opts => calls.push(opts), scrollIntoView: opts => calls.push(opts) })
+  assert.deepEqual(calls, [{ preventScroll: true }, { block: 'center', inline: 'nearest' }])
+  assert.deepEqual((await h.draw()).jumpRows, [])
+})
+
+test('task navigation survives opening a cold panel and supersedes stale requests', async t => {
+  const h = await createHarness([WATCHING, SATISFIED])
+  t.after(() => h.dispose())
+  h.helpers.openTaskWatcher(WATCHING)
+  const cold = await h.draw()
+  assert.deepEqual(cold.jumpRows.map(row => row['aria-label']), [WATCHING.label])
+  h.helpers.openTaskWatcher(SATISFIED)
+  cold.jumpRows[0].ref({ isConnected: true, focus: () => assert.fail('stale row took focus') })
+  assert.deepEqual((await h.draw()).jumpRows.map(row => row['aria-label']), [SATISFIED.label])
+})
 
 test('tasks are grouped per connection, with unknown connections last', async () => {
   const h = await createHarness([])
@@ -435,6 +476,59 @@ test('history alone expands and collapses, including failures and older tasks wi
   }
 })
 
+test('Environment has no bridge row without an established remote connection', async t => {
+  const h = await createHarness([], { runtimes: [
+    { id: 'waiting', connectionId: 'conn_a', state: 'waiting', connectionStatus: 'daemon-waiting' },
+    { id: 'down', connectionId: 'conn_b', state: 'running', connectionStatus: 'tunnel-down' },
+    { id: 'local', kind: 'local', state: 'running', connectionStatus: 'ok' },
+  ] })
+  t.after(() => h.dispose())
+  const release = h.locale.activity.observe('session-123').subscribe(() => {})
+  t.after(release)
+  await settle()
+  assert.deepEqual(h.slot('environment.row', {}).types, [])
+})
+
+test('session panel exposes active remote environments, previews session watches and jumps to the correct row', async t => {
+  const sim = { ...WATCHING, connectionId: 'conn_b', label: 'Corners', kind: 'wait_for_simulation',
+    lastSample: { ok: true, runs: [{ state: 'running', progress: 42, etaSeconds: 120 }, { state: 'finished', progress: 100 }] } }
+  const h = await createHarness([WATCHING, sim, { ...sim, id: 'other', origin: { kind: 'dsh', sessionId: 'other' } },
+    { ...sim, id: 'mcp', origin: { kind: 'mcp', sessionId: 'session-123' } }, { ...sim, id: 'old', state: 'delivered' }], {
+    runtimes: [
+      { id: 'a', connectionId: 'conn_a', state: 'running' },
+      { id: 'b', connectionId: 'conn_b', state: 'stopped' },
+      { id: 'local', kind: 'local', name: 'Local', state: 'running' },
+    ],
+  })
+  t.after(() => h.dispose())
+  const activity = h.locale.activity
+  assert.equal(activity.title(), 'Watched tasks')
+  const source = activity.observe('session-123')
+  const release = source.subscribe(() => {})
+  t.after(release)
+  await settle()
+  const items = source.getSnapshot()
+  assert.equal(items, source.getSnapshot())
+  assert.deepEqual(items.map(item => [item.text, item.status]), [['quiet server', 'waiting'], ['Corners', 'running']])
+  assert.notEqual(items[0].id, items[1].id)
+  let dismissed = false
+  const environment = h.slot('environment.row', { dismissOverlay: () => { dismissed = true } })
+  assert.equal(environment.buttons.length, 1)
+  assert.match(environment.text, /alpha/)
+  environment.buttons[0].onClick()
+  assert.ok(dismissed)
+  assert.equal(h.locale.openedTab, 'virtuoso-bridge')
+  const preview = h.slot('activity.item.details', { sessionId: 'session-123', itemId: items[1].id })
+  assert.match(preview.text, /beta/)
+  assert.equal(preview.meters[0].value, 42)
+  assert.equal(preview.segments.length, 2)
+  assert.match(preview.clocks[0].text, /Elapsed\d+:\d+Remaining00:02Start\d{4}-\d\d-\d\d \d\d:\d\dETA\d{4}-\d\d-\d\d \d\d:\d\d/)
+  assert.equal(preview.buttons.length, 0)
+  assert.equal(items[1].action.kind, 'goto')
+  items[1].action.onClick()
+  assert.deepEqual((await h.draw()).jumpRows.map(row => row['aria-label']), ['Corners'])
+})
+
 test('simulation meters show aggregate and expandable per-run progress without mistaking 100% for success', async () => {
   const lastSample = { ok: true, progress: 68.6, etaSeconds: 151, phase: 'transient', runs: [
     { name: 'TT', progress: 100, state: 'finished', etaSeconds: 1 },
@@ -445,19 +539,70 @@ test('simulation meters show aggregate and expandable per-run progress without m
   const h = await createHarness([{ ...WATCHING, kind: 'wait_for_simulation', lastSample }])
   try {
     const collapsed = await h.draw()
-    assert.deepEqual(collapsed.meters.map((m) => m.value), [68.6])
-    assert.ok(collapsed.words.includes('68.6%'))
+    assert.deepEqual(collapsed.meters.map((m) => m.value), [5.8])
+    assert.ok(collapsed.words.includes('5.8%'))
     assert.ok(collapsed.words.includes('transient'))
     assert.match(collapsed.clocks[0].text, /est:01:02/)
     collapsed.buttons.find((b) => b.text === 'Runs4').onClick()
     const view = await h.draw()
     assert.deepEqual(view.meters.map((m) => [m['aria-label'], m.max, m.value]), [
-      ['Simulation progress', 100, 68.6], ['TT', 100, 100], ['FF', 100, 100], ['SS', 100, 5.8], ['DC', 100, undefined],
+      ['Simulation progress', 100, 5.8], ['TT', 100, 100], ['FF', 100, 100], ['SS', 100, 5.8], ['DC', 100, undefined],
     ])
     assert.equal(view.clocks[0].text.split('est:')[1], view.clocks[3].text.split('est:')[1])
     for (const text of ['Finished', 'Finalizing', 'startup', '01:02']) assert.ok(view.words.includes(text), text)
     assert.equal(view.words.filter(w => w.startsWith('next sample:')).length, 1)
     assert.equal(view.words.filter(word => word === ' / est:').length, 4)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test('run strip stays in run order and matches expanded meters, including a failure without progress', async t => {
+  const runs = [
+    { name: 'Queued', state: 'running', phase: 'waiting' },
+    { name: 'TT', state: 'running', progress: 48 },
+    { name: 'FF', state: 'failed' },
+    { name: 'SS', state: 'finished', progress: 100 },
+  ]
+  const h = await createHarness([{ ...WATCHING, kind: 'wait_for_simulation', lastSample: { ok: true, runs } }])
+  t.after(() => h.dispose())
+  const collapsed = await h.draw()
+  assert.deepEqual(collapsed.bars, [['failed', 'progress']])
+  assert.deepEqual(collapsed.segments, [
+    ['pending', 'Queued: Pending'], ['running', 'TT: Running'], ['failed', 'FF: Failed'], ['finished', 'SS: Finished'],
+  ])
+  collapsed.buttons.find(b => b.text === 'Runs4').onClick()
+  const expanded = await h.draw()
+  assert.deepEqual(expanded.segments, collapsed.segments)
+  assert.deepEqual(expanded.bars.slice(1), [
+    ['pending', 'solid'], ['running', 'progress'], ['failed', 'solid'], ['finished', 'progress'],
+  ])
+})
+
+test('setup, resource waits and post-processing bounce; completed runs stay gray', async t => {
+  const sim = { ...WATCHING, kind: 'wait_for_simulation' }
+  const finished = { state: 'finished', progress: 100 }
+  const h = await createHarness([
+    WATCHING,
+    { ...sim, id: 'starting', lastSample: { ok: true, runs: [{ state: 'running', phase: 'initializing' }] } },
+    { ...sim, id: 'processing', lastSample: { ok: true, progress: 100, phase: 'processing', runs: [finished, finished] } },
+  ])
+  t.after(() => h.dispose())
+  const view = await h.draw()
+  assert.deepEqual(view.bars, [['processing', 'bounce'], ['setup', 'bounce'], ['processing', 'bounce']])
+  assert.deepEqual(view.segments, [['finished', '#1: Finished'], ['finished', '#2: Finished']])
+})
+
+test('without aggregate progress the bar follows the latest ETA, then falls back to the lowest live percentage', async () => {
+  const sim = { ...WATCHING, kind: 'wait_for_simulation' }
+  const h = await createHarness([
+    { ...sim, lastSample: { ok: true, runs: [{ progress: 12, etaSeconds: 60 }, { progress: 72, etaSeconds: 600 }] } },
+    { ...sim, id: 'partial', lastSample: { ok: true, runs: [{ etaSeconds: 600 }, { progress: 20, etaSeconds: 100 }, { progress: 0 }] } },
+  ])
+  try {
+    const view = await h.draw()
+    assert.deepEqual(view.meters.map(m => m.value), [72, 0])
+    assert.match(view.clocks[0].text, /est:00:10/)
   } finally {
     await h.dispose()
   }
