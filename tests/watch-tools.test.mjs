@@ -169,6 +169,18 @@ function goalHost() {
 
 const resourceWatch = { kind: 'wait_for_resource', predicate: { metric: 'load1', op: '<=', value: 2 } }
 
+test('dashboard marks only simulation watches that use a bridge connection', async t => {
+  const h = await createHarness()
+  t.after(() => h.dispose())
+  await h.call(SUBMIT, resourceWatch)
+  for (const connect of [true, false]) {
+    await h.call(SUBMIT, { kind: 'wait_for_simulation', label: connect ? 'connected' : 'local', code: 'print(1)', connect })
+  }
+  const rows = h.watcher.stateTasks({ includeOrigin: true })
+  assert.equal(rows.length, 3)
+  assert.deepEqual(rows.filter(row => row.usesBridge).map(row => row.label), ['connected'])
+})
+
 test('active session watches remain navigable past the dashboard connection cap', async t => {
   const h = await createHarness()
   t.after(() => h.dispose())

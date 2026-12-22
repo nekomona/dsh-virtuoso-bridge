@@ -477,16 +477,55 @@ test('history alone expands and collapses, including failures and older tasks wi
 })
 
 test('Environment has no bridge row without an established remote connection', async t => {
+  const agents = [{ sessionId: 'session-123' }]
   const h = await createHarness([], { runtimes: [
-    { id: 'waiting', connectionId: 'conn_a', state: 'waiting', connectionStatus: 'daemon-waiting' },
-    { id: 'down', connectionId: 'conn_b', state: 'running', connectionStatus: 'tunnel-down' },
-    { id: 'local', kind: 'local', state: 'running', connectionStatus: 'ok' },
+    { id: 'waiting', connectionId: 'conn_a', state: 'waiting', connectionStatus: 'daemon-waiting', agents },
+    { id: 'down', connectionId: 'conn_b', state: 'running', connectionStatus: 'tunnel-down', agents },
+    { id: 'local', connectionId: 'local', kind: 'local', state: 'running', connectionStatus: 'ok', agents },
   ] })
   t.after(() => h.dispose())
   const release = h.locale.activity.observe('session-123').subscribe(() => {})
   t.after(release)
   await settle()
-  assert.deepEqual(h.slot('environment.row', {}).types, [])
+  assert.deepEqual(h.slot('environment.row', { sessionId: 'session-123' }).types, [])
+})
+
+test('Environment shows one row per session connection and hides unrelated sessions and instances', async t => {
+  const agents = [{ sessionId: 'current' }]
+  const other = [{ sessionId: 'other' }]
+  const h = await createHarness([], { runtimes: [
+    { id: 'a1', connectionId: 'conn_a', state: 'running', agents, subInstanceName: 'One' },
+    { id: 'a2', connectionId: 'conn_a', state: 'running', agents, subInstanceName: 'Two' },
+    { id: 'a3', connectionId: 'conn_a', state: 'running', agents: other, subInstanceName: 'Private' },
+    { id: 'b', connectionId: 'conn_b', state: 'running', agents },
+    { id: 'c', connectionId: 'conn_c', kind: 'remote', state: 'running', name: 'Unused' },
+  ] })
+  t.after(() => h.dispose())
+  t.after(h.locale.activity.observe('current').subscribe(() => {}))
+  await settle()
+  const rows = sessionId => h.slot('environment.row', { sessionId }).buttons.map(button => button.text)
+  assert.deepEqual(rows('current'), ['alpha / One, Two' + CONNECTION_A.host, 'beta' + CONNECTION_B.host])
+  assert.deepEqual(rows('other'), ['alpha / Private' + CONNECTION_A.host])
+  assert.deepEqual(rows('unrelated'), [])
+  assert.deepEqual(rows(undefined), [])
+})
+
+test('only a connected session watcher can expose its specific runtime without a direct call', async t => {
+  const sim = { ...WATCHING, kind: 'wait_for_simulation', usesBridge: true, subInstanceId: 'one' }
+  const h = await createHarness([sim, { ...sim, id: 'local', usesBridge: false, subInstanceId: 'two' },
+    { ...WATCHING, id: 'probe', connectionId: 'conn_b' },
+    { ...sim, id: 'other', subInstanceId: 'two', origin: { kind: 'dsh', sessionId: 'other' } },
+    { ...sim, id: 'mcp', subInstanceId: 'two', origin: { kind: 'mcp', sessionId: 'session-123' } },
+    { ...sim, id: 'old', subInstanceId: 'two', state: 'cancelled' }], { runtimes: [
+    { id: 'a1', connectionId: 'conn_a', state: 'running', subInstanceId: 'one', subInstanceName: 'First' },
+    { id: 'a2', connectionId: 'conn_a', state: 'running', subInstanceId: 'two', subInstanceName: 'Second' },
+    { id: 'b', connectionId: 'conn_b', state: 'running' },
+  ] })
+  t.after(() => h.dispose())
+  t.after(h.locale.activity.observe('session-123').subscribe(() => {}))
+  await settle()
+  const rows = h.slot('environment.row', { sessionId: 'session-123' })
+  assert.deepEqual(rows.buttons.map(button => button.text), ['alpha / First' + CONNECTION_A.host])
 })
 
 test('session panel exposes active remote environments, previews session watches and jumps to the correct row', async t => {
@@ -495,7 +534,7 @@ test('session panel exposes active remote environments, previews session watches
   const h = await createHarness([WATCHING, sim, { ...sim, id: 'other', origin: { kind: 'dsh', sessionId: 'other' } },
     { ...sim, id: 'mcp', origin: { kind: 'mcp', sessionId: 'session-123' } }, { ...sim, id: 'old', state: 'delivered' }], {
     runtimes: [
-      { id: 'a', connectionId: 'conn_a', state: 'running' },
+      { id: 'a', connectionId: 'conn_a', state: 'running', agents: [{ sessionId: 'session-123' }] },
       { id: 'b', connectionId: 'conn_b', state: 'stopped' },
       { id: 'local', kind: 'local', name: 'Local', state: 'running' },
     ],
@@ -512,7 +551,7 @@ test('session panel exposes active remote environments, previews session watches
   assert.deepEqual(items.map(item => [item.text, item.status]), [['quiet server', 'waiting'], ['Corners', 'running']])
   assert.notEqual(items[0].id, items[1].id)
   let dismissed = false
-  const environment = h.slot('environment.row', { dismissOverlay: () => { dismissed = true } })
+  const environment = h.slot('environment.row', { sessionId: 'session-123', dismissOverlay: () => { dismissed = true } })
   assert.equal(environment.buttons.length, 1)
   assert.match(environment.text, /alpha/)
   environment.buttons[0].onClick()
@@ -546,8 +585,9 @@ test('simulation meters show aggregate and expandable per-run progress without m
     collapsed.buttons.find((b) => b.text === 'Runs4').onClick()
     const view = await h.draw()
     assert.deepEqual(view.meters.map((m) => [m['aria-label'], m.max, m.value]), [
-      ['Simulation progress', 100, 5.8], ['TT', 100, 100], ['FF', 100, 100], ['SS', 100, 5.8], ['DC', 100, undefined],
+      ['Simulation progress', 100, 5.8], ['TT', 100, 100], ['FF', 100, undefined], ['SS', 100, 5.8], ['DC', 100, undefined],
     ])
+    assert.deepEqual(view.bars[2], ['running', 'bounce'])
     assert.equal(view.clocks[0].text.split('est:')[1], view.clocks[3].text.split('est:')[1])
     for (const text of ['Finished', 'Finalizing', 'startup', '01:02']) assert.ok(view.words.includes(text), text)
     assert.equal(view.words.filter(w => w.startsWith('next sample:')).length, 1)
@@ -579,7 +619,7 @@ test('run strip stays in run order and matches expanded meters, including a fail
   ])
 })
 
-test('setup, resource waits and post-processing bounce; completed runs stay gray', async t => {
+test('setup, resource waits and post-processing bounce; completed runs retain finished status', async t => {
   const sim = { ...WATCHING, kind: 'wait_for_simulation' }
   const finished = { state: 'finished', progress: 100 }
   const h = await createHarness([
@@ -591,6 +631,25 @@ test('setup, resource waits and post-processing bounce; completed runs stay gray
   const view = await h.draw()
   assert.deepEqual(view.bars, [['processing', 'bounce'], ['setup', 'bounce'], ['processing', 'bounce']])
   assert.deepEqual(view.segments, [['finished', '#1: Finished'], ['finished', '#2: Finished']])
+})
+
+test('non-simulation phases bounce despite retained percentages in the sidebar and hover preview', async t => {
+  const tasks = ['setup', 'post-processing', 'finalizing'].map(phase => ({
+    ...WATCHING, kind: 'wait_for_simulation', id: phase,
+    lastSample: { ok: true, state: 'running', phase, progress: 100, runs: [{ state: 'running', progress: 100 }] },
+  }))
+  const h = await createHarness(tasks)
+  t.after(() => h.dispose())
+  const view = await h.draw()
+  assert.deepEqual(view.bars, [['setup', 'bounce'], ['processing', 'bounce'], ['running', 'bounce']])
+  const items = h.locale.activity.observe('session-123').getSnapshot()
+  assert.equal(items.length, 3)
+  for (const item of items) {
+    const preview = h.slot('activity.item.details', { sessionId: 'session-123', itemId: item.id })
+    assert.equal(preview.bars[0][1], 'bounce')
+    assert.equal(preview.meters[0].value, undefined)
+    assert.ok(!preview.words.includes('100%'))
+  }
 })
 
 test('without aggregate progress the bar follows the latest ETA, then falls back to the lowest live percentage', async () => {

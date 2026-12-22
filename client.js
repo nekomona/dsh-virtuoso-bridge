@@ -1163,14 +1163,14 @@ window.__ModuleLoader__.load({
 .vb-task-next{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .vb-btn.vb-trash{padding:4px 6px;line-height:0}
 .vb-task-meter{min-width:0;font-variant-numeric:tabular-nums}
-.vb-task-meter [data-sim]{--vb-bar:black}
-.vb-task-meter [data-sim="running"]{--vb-bar:var(--dsw-alias-state-success-primary)}
+.vb-task-meter [data-sim]{--vb-bar:#62b6f5}
+.vb-task-meter [data-sim="pending"]{--vb-bar:black}
 .vb-task-meter [data-sim="failed"]{--vb-bar:var(--dsw-alias-state-error-primary)}
-.vb-task-meter [data-sim="finished"]{--vb-bar:gray}
+.vb-task-meter [data-sim="finished"]{--vb-bar:var(--dsw-alias-state-success-primary)}
 .vb-sim-bar,.vb-sim-strip{display:flex;margin:3px 0;height:8px;overflow:hidden;border-radius:4px;box-shadow:0 0 0 1px var(--dsw-alias-border-l1)}
 .vb-sim-strip{gap:2px;height:6px}
 .vb-sim-strip>span{flex:1;background:var(--vb-bar)}
-.vb-sim-bar{position:relative;background:color-mix(in srgb,var(--dsw-alias-label-tertiary) 22%,transparent)}
+.vb-sim-bar{position:relative;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 16%,transparent)}
 .vb-sim-bar progress{appearance:none;display:block;width:100%;height:100%;border:0;background:transparent}
 .vb-sim-bar progress::-webkit-progress-bar{background:transparent}
 .vb-sim-bar progress::-webkit-progress-value{background:var(--vb-bar)}
@@ -1178,9 +1178,9 @@ window.__ModuleLoader__.load({
 .vb-sim-bar progress:indeterminate{opacity:0}
 .vb-sim-bar[data-fill="solid"]{background:var(--vb-bar)}
 .vb-sim-bar[data-fill="progress"]:has(progress[value="0"]){box-shadow:inset 2px 0 var(--vb-bar),0 0 0 1px var(--dsw-alias-border-l1)}
-.vb-sim-bar[data-fill="bounce"]::after{content:"";position:absolute;inset:0 75% 0 0;background:var(--vb-bar);border-radius:inherit;animation:vb-sim-bounce 1s ease-in-out infinite alternate}
-@keyframes vb-sim-bounce{to{transform:translateX(300%)}}
-@media(prefers-reduced-motion:reduce){.vb-sim-bar[data-fill="bounce"]::after{animation:none;transform:translateX(150%)}}
+.vb-sim-bounce{position:absolute;inset:0 auto 0 0;width:25%;background:var(--vb-bar);border-radius:inherit;animation:vb-sim-bounce 1s ease-in-out infinite alternate}
+@keyframes vb-sim-bounce{from{transform:translateX(0)}to{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.vb-sim-bounce{animation:none;transform:translateX(150%)}}
 .vb-task{display:flex;flex-direction:column;gap:4px;min-width:0}
 .vb-watch-preview{width:min(340px,78vw);max-width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow-wrap:anywhere;font-size:12px;line-height:1.45;color:var(--dsw-alias-label-primary)}
 .vb-watch-preview .vb-clock{margin-top:8px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;white-space:normal;font:inherit}
@@ -3047,7 +3047,7 @@ window.__ModuleLoader__.load({
       function slowestRun(runs, task, now) {
         let finish, progress, lowest
         for (const run of runs) {
-          if (run.state === 'finished' || run.state === 'failed' || run.phase === 'finalizing' || run.progress === 100) continue
+          if (runStatus(run) !== 'running' || run.phase === 'finalizing' || run.progress === 100) continue
           const p = run.progress
           const measured = Number.isFinite(p) && p >= 0 && p < 100
           if (measured) lowest = Math.min(lowest ?? p, p)
@@ -3112,7 +3112,9 @@ window.__ModuleLoader__.load({
         if (state === 'finished' || phase === 'finished') return 'finished'
         // Spectre reports running/waiting before the start receipt arrives.
         if (['waiting', 'pending', 'queued'].includes(phase) || ['waiting', 'pending', 'queued'].includes(state)) return 'pending'
-        if (['setup', 'initializing', 'startup'].includes(phase) && !(progress > 0)) return 'setup'
+        if (['setup', 'preprocessing', 'pre-processing'].includes(phase) ||
+            (['initializing', 'startup'].includes(phase) && !(progress > 0))) return 'setup'
+        if (['processing', 'postprocessing', 'post-processing'].includes(phase)) return 'processing'
         return 'running'
       }
 
@@ -3120,13 +3122,15 @@ window.__ModuleLoader__.load({
         const own = runStatus(sample)
         if (task.state === 'error' || sample.ok === false || own === 'failed' || states.includes('failed')) return 'failed'
         if (own === 'finished') return 'finished'
+        // A multi-step checker can retain the previous simulation's measurements.
+        if (task.state === 'watching' && (own === 'setup' || own === 'processing')) return own
         if (states.includes('running')) return 'running'
+        if (states.includes('processing')) return 'processing'
         if (states.includes('setup')) return 'setup'
         if (states.includes('pending')) return 'pending'
         if (states.length) return task.state === 'watching' ? 'processing' : 'finished'
         if (task.brief?.criterion === 'failed') return 'failed'
         if (task.brief?.criterion === 'finished') return 'finished'
-        if (task.state === 'watching' && ['processing', 'postprocessing', 'post-processing'].includes(sample.phase)) return 'processing'
         if (task.state === 'watching' && !sample.state && !sample.phase && !Number.isFinite(sample.progress)) return 'setup'
         return own
       }
@@ -3136,6 +3140,7 @@ window.__ModuleLoader__.load({
           : tone === 'pending' || value == null || (tone === 'failed' && value === 0) ? 'solid' : 'progress'
         return h('div', { className: 'vb-sim-bar', 'data-sim': tone, 'data-fill': fill },
           h('progress', { max: 100, value: fill === 'bounce' ? undefined : value, 'aria-label': title }),
+          fill === 'bounce' ? h('span', { className: 'vb-sim-bounce', 'aria-hidden': true }) : null,
         )
       }
 
@@ -3147,8 +3152,8 @@ window.__ModuleLoader__.load({
         const terminal = state === 'finished' || state === 'failed' || state === 'error'
         const slowest = watching && !terminal && Array.isArray(sample.runs) ? slowestRun(sample.runs, task, now) : null
         const progress = tone === 'setup' || tone === 'processing' ? undefined : slowest?.progress ?? sample.progress
-        const measured = Number.isFinite(progress) && progress >= 0 && progress <= 100
         const finalizing = watching && tone === 'running' && (progress === 100 || phase === 'finalizing')
+        const measured = !finalizing && Number.isFinite(progress) && progress >= 0 && progress <= 100
         const status = label('tasks.' + (finalizing ? 'finalizing' : tone))
         const title = name || label('tasks.percent')
         return h('div', { className: 'vb-task-meter' },
@@ -5458,19 +5463,34 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'vb-main-panel' }, h(ConfigPage))
       }
 
-      function EnvironmentConnections({ dismissOverlay }) {
+      function EnvironmentConnections({ sessionId, dismissOverlay }) {
         const { state } = useBridgeState()
-        const rows = []
+        if (!sessionId) return null
+        // The dashboard is host-wide. A session may use a runtime directly or
+        // through a watch, which can outlive the in-memory runtime agent list.
+        const watches = sessionWatches(state, sessionId).filter(task => task.usesBridge)
+        const connections = new Map()
         for (const runtime of state?.runtimes || []) {
           // A live SSH tunnel alone is not an established Virtuoso connection.
           if (runtime.state !== 'running' || (runtime.connectionStatus && runtime.connectionStatus !== 'ok') ||
               runtime.health?.daemonResponsive === false) continue
+          if (!runtime.connectionId) continue
+          const attached = runtime.agents?.some(agent => agent.sessionId === sessionId)
+          if (!attached && !watches.some(task => task.connectionId === runtime.connectionId &&
+              (task.subInstanceId || '') === (runtime.subInstanceId || ''))) continue
           const connection = state.connections?.find(item => item.id === runtime.connectionId)
           if ((runtime.kind || connection?.kind) !== 'remote') continue
-          const name = [runtime.name || connection?.name || runtime.connectionId, runtime.subInstanceName].filter(Boolean).join(' / ')
+          if (!connections.has(runtime.connectionId)) {
+            connections.set(runtime.connectionId, { runtime, connection, instances: new Set() })
+          }
+          if (runtime.subInstanceName) connections.get(runtime.connectionId).instances.add(runtime.subInstanceName)
+        }
+        const rows = []
+        for (const { runtime, connection, instances } of connections.values()) {
+          const name = [runtime.name || connection?.name || runtime.connectionId, [...instances].join(', ')].filter(Boolean).join(' / ')
           const host = runtime.host || connection?.host
           const title = [name, host, stateLabel(runtime.state), label('runtime.show')].filter(Boolean).join(' · ')
-          rows.push(h('div', { key: runtime.id, 'data-session-panel-row': '' },
+          rows.push(h('div', { key: runtime.connectionId, 'data-session-panel-row': '' },
             h('button', {
               type: 'button', 'data-row-part': 'body', title, 'aria-label': title,
               onClick: () => { ctx.sidebarRight.openTab(KIND); dismissOverlay() },
