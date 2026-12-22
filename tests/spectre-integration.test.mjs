@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { registerTools } from '../lib/tools.js'
+import { findTool } from '../lib/mcp/registry.js'
+import { submittedSpectre } from '../lib/watch/checker.js'
 import { createTaskWatcher } from '../lib/watch/index.js'
 import { ALPHA, createWatchHarness, initialize } from './mcp-fixtures.mjs'
 
@@ -9,6 +11,21 @@ const kind = 'wait_for_simulation'
 const run = { name: 'TT', log: '/sim/run.log', startFile: '/sim/start', exitFile: '/sim/rc' }
 const request = { extractor: 'spectre', runs: [run], workload: 'ota-transient' }
 const runtime = 'rt_' + ALPHA.id
+
+test('watch submission distinguishes custom checkers from Spectre metadata', () => {
+  for (const checker of [{ path: 'watch.py' }, { filePath: 'watch.py' }, { code: 'print(1)' }]) {
+    assert.equal(submittedSpectre(kind, checker), undefined)
+    for (const fields of [{ workload: 'x' }, { runs: [run] }, { extractor: 'spectre' }]) {
+      assert.throws(() => submittedSpectre(kind, { ...checker, ...fields }), /replaces code\/path.*remove workload.*use label/)
+    }
+  }
+  assert.throws(() => submittedSpectre(kind, { workload: 'x' }), /checker needs inline code.*workload is only valid.*extractor="spectre" and runs/)
+  assert.throws(() => submittedSpectre(kind, { runs: [run] }), /runs require extractor="spectre"/)
+  for (const metadata of [{}, { workload: 'x' }]) {
+    assert.deepEqual(submittedSpectre(kind, { extractor: 'spectre', runs: [{ log: run.log }], ...metadata }),
+      { runs: [{ name: 'Run 1', log: run.log }], ...metadata })
+  }
+})
 
 function output(progress, state = 'running', startedAt = 990000) {
   const phase = state === 'running' ? 'transient' : state
@@ -38,9 +55,16 @@ test('DSH Spectre requires approval for recurring execution and rejects read-onl
   registerTools({ ctx, manager: h.manager, log: () => {} })
   const def = defs.get('virtuoso_bridge_watch_submit')
   assert.equal(def.parameters.properties.runs.maxItems, 16)
+  const mcp = findTool('vbridge_task_submit').inputSchema.properties
+  for (const field of ['workload', 'runs', 'extractor']) {
+    assert.equal(def.parameters.properties[field].description, mcp[field].description)
+  }
+  assert.match(mcp.workload.description, /extractor="spectre" and runs.*code\/path.*use label/)
   const exec = { agent: { session: { id: 'owner' }, id: 'root' }, signal: new AbortController().signal }
   const submit = (args = {}) => def.execute({ ...request, kind, connection: 'alpha',
     sandbox_permissions: 'danger-full-access', justification: 'Read transient progress.', ...args }, exec)
+  const invalid = await submit({ extractor: undefined, runs: undefined, path: 'watch.py' })
+  assert.match(JSON.stringify(invalid), /remove workload.*use label/)
   await submit({ code: 'print(1)' })
   await submit({ justification: '' })
   await submit({ connection: undefined })
@@ -69,6 +93,9 @@ test('MCP submits a connected checker and exposes bounded scheduled progress wit
     return output(calls.length * 10)
   })
   const { session } = await initialize(h.server)
+  const invalid = await h.call(session, 'vbridge_task_submit', { kind, path: path.resolve('watch.py'), workload: 'x' })
+  assert.match(JSON.stringify(invalid), /remove workload.*use label/)
+  assert.equal(h.watcher.stateTasks().length, 0)
   const result = await h.call(session, 'vbridge_task_submit', { kind, extractor: 'spectre', poll_interval_ms: 10000,
     runs: [{ log: run.log, name: run.name, start_file: run.startFile, exit_file: run.exitFile }] })
   const task = result.result.structuredContent.task
