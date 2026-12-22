@@ -265,7 +265,7 @@ result = {"done": True}     # persisted as result.json</code></pre>
             </tbody>
           </table>
         </div>
-        <p>Install brings the SSH extra (<code>paramiko</code> plus <code>PySocks</code>) by default and verifies <code>import virtuoso_bridge</code> from the plugin venv. If OpenSSH is missing from <code>PATH</code>, <code>install</code> stops and returns a confirmation request. Retry with <code>confirm: true</code> to use the Paramiko backend only.</p>
+        <p>Before creating the venv, <code>install</code> checks the local Python for version 3.9+ and fails with a Python requirement error when no supported interpreter is found. Install brings the SSH extra (<code>paramiko</code> plus <code>PySocks</code>) by default and verifies <code>import virtuoso_bridge</code> from the plugin venv. If OpenSSH is missing from <code>PATH</code>, <code>install</code> stops and returns a confirmation request. Retry with <code>confirm: true</code> to use the Paramiko backend only.</p>
         <div class="code-card">
           <header><span>Install without OpenSSH</span><span>JSON</span></header>
           <pre><code>{"action": "install", "confirm": true}</code></pre>

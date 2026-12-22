@@ -154,6 +154,7 @@ git submodule update --init virtuoso-bridge-lite</code></pre>
         </ul>
         <p>也可以调用 <code>virtuoso_bridge_setup</code> 的 <code>install</code> 或 <code>update</code> 动作。只想用 Paramiko 时，要传 <code>confirm: true</code>。<code>preflight</code> 动作报告可用的后端和 extra 定义。</p>
         <p>Python 可执行文件通过 <code>source.pythonPath</code> 或 <code>settings.pythonPath</code> 配置。来源选择和 <code>pythonPath</code> 一起保存。安装和更新会先保存当前可见的来源草稿，确保实际使用所选来源。</p>
+        <p>创建 venv 前，插件会检查配置的可执行文件以及常用的 <code>python</code>/<code>python3</code> 候选，确认是否为 Python 3.9+。如果没有符合条件的解释器，<strong>安装</strong> 按钮会禁用并显示 Python 版本要求；直接调用安装动作也会在创建 venv 前失败。请安装受支持的 Python，或修改 <code>pythonPath</code>，保存来源后刷新。</p>
         <div class="callout callout-warn">
           <span class="callout-title">缺少 OpenSSH 时先确认后端</span>
           <p>如果 <code>ssh</code> 不在 <code>PATH</code> 中，安装会暂停，经你确认后才只用 Paramiko 后端继续。<code>virtuoso_bridge_setup</code> 的 <code>install</code> 动作也需要同样的确认，不会静默回退。</p>

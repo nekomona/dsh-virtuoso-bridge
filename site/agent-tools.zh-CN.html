@@ -265,7 +265,7 @@ result = {"done": True}     # persisted as result.json</code></pre>
             </tbody>
           </table>
         </div>
-        <p>安装默认包含 SSH extra（<code>paramiko</code> 加 <code>PySocks</code>），并从插件 venv 验证 <code>import virtuoso_bridge</code>。如果 <code>PATH</code> 中没有 OpenSSH，<code>install</code> 会停止并返回确认请求。用 <code>confirm: true</code> 重试，即可只用 Paramiko 后端继续。</p>
+        <p>创建 venv 前，<code>install</code> 会检查本地 Python 是否为 3.9+；找不到受支持的 Python 时返回 Python 版本要求错误。安装默认包含 SSH extra（<code>paramiko</code> 加 <code>PySocks</code>），并从插件 venv 验证 <code>import virtuoso_bridge</code>。如果 <code>PATH</code> 中没有 OpenSSH，<code>install</code> 会停止并返回确认请求。用 <code>confirm: true</code> 重试，即可只用 Paramiko 后端继续。</p>
         <div class="code-card">
           <header><span>无 OpenSSH 时安装</span><span>JSON</span></header>
           <pre><code>{"action": "install", "confirm": true}</code></pre>

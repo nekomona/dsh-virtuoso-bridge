@@ -45,7 +45,9 @@ watcher, which dispatches no simulation and only samples.
 
 - DeepSeek Harness 0.2.2-class release with Cordis 4.x.
 - Node.js for the Host half (provided by DSH).
-- Python 3 for the plugin venv.
+- Python 3.9+ for the plugin venv. Install and update check the local
+  interpreter before creating or repairing the venv; an unsupported version
+  stops the install with an actionable error and creates no venv.
 - Network access to a Python package index for the first install.
 - Optional but recommended: OpenSSH (`ssh`) on `PATH`. Without it, installation
   requires explicit confirmation and uses the bundled Paramiko backend.

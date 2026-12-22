@@ -35,7 +35,8 @@ Maestro runner、job store、dialog manager 或 history manager；这些能力�
 
 - DSH 0.2.2 系列、Cordis 4.x；
 - DSH 提供的 Node.js 运行时；
-- Python 3（用于插件 venv）；
+- Python 3.9+（用于插件 venv）。安装和更新会在创建或修复 venv 前检查本地解释器；
+  版本不受支持时安装会以可处理的错误停止，不会创建 venv。
 - 首次安装需要访问 Python 包索引；
 - 建议 `PATH` 中有 OpenSSH；没有时安装会要求确认并改用 Paramiko；
 - 实际 SKILL 操作需要可访问的 SSH 主机和运行中的 Virtuoso CIW。

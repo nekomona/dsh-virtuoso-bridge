@@ -154,6 +154,7 @@ git submodule update --init virtuoso-bridge-lite</code></pre>
         </ul>
         <p>You can also run <code>virtuoso_bridge_setup</code> action <code>install</code> or <code>update</code>. Pass <code>confirm: true</code> for the Paramiko-only case. Action <code>preflight</code> reports the supported backends and the extra definition.</p>
         <p>The Python executable is configurable as <code>source.pythonPath</code> / <code>settings.pythonPath</code>. Source selection and <code>pythonPath</code> are saved together. Install and update first persist the visible source draft, so the chosen source is actually used.</p>
+        <p>Before creating the venv, the plugin checks the configured executable and the usual <code>python</code>/<code>python3</code> candidates for Python 3.9+. If none qualifies, <strong>Install</strong> is disabled with a Python requirement message, and the install action fails without creating a venv. Install a supported Python or change <code>pythonPath</code>, save the source, and refresh.</p>
         <div class="callout callout-warn">
           <span class="callout-title">Confirm the backend when OpenSSH is missing</span>
           <p>If <code>ssh</code> is not on <code>PATH</code>, installation stops and asks you to confirm before it continues with the Paramiko backend only. The same confirmation is required for <code>virtuoso_bridge_setup</code> action <code>install</code>. Nothing silently falls back.</p>

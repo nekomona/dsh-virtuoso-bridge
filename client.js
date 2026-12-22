@@ -167,6 +167,7 @@ window.__ModuleLoader__.load({
       'setup.openHint': 'Open settings to install or repair the environment.',
       'setup.notInstalled': 'The isolated virtuoso-bridge environment is not installed yet.',
       'setup.installing': 'Installing…',
+      'setup.pythonRequirement': 'Python 3.9+ is required before creating the environment. Install a supported Python or set the Python executable in the environment settings.',
       'setup.source': 'Source',
       'setup.venv': 'Virtualenv',
       'setup.python': 'Python',
@@ -605,6 +606,7 @@ window.__ModuleLoader__.load({
       'setup.openHint': '打开设置以安装或修复环境。',
       'setup.notInstalled': '尚未安装 virtuoso-bridge 隔离环境。',
       'setup.installing': '正在安装…',
+      'setup.pythonRequirement': '创建环境前需要 Python 3.9 或更高版本。请安装受支持的 Python，或在环境设置中指定 Python 可执行文件。',
       'setup.source': '来源',
       'setup.venv': '虚拟环境',
       'setup.python': 'Python',
@@ -2458,6 +2460,10 @@ window.__ModuleLoader__.load({
         const backendLine = backends
           ? `${label('backends.openssh')}: ${backends.openssh?.available ? backends.openssh.version || 'ok' : label('backends.missing')} · ${label('backends.paramiko')}: ${backends.paramiko?.installed ? backends.paramiko.version || label('backends.installed') : label('backends.missing')}`
           : null
+        const pythonUnsupported = setup.python?.ok === false
+        const pythonWarning = pythonUnsupported
+          ? h('div', { className: 'vb-error' }, label('setup.pythonRequirement'))
+          : null
         const promptCard = prompt
           ? h(
               'div',
@@ -2480,6 +2486,7 @@ window.__ModuleLoader__.load({
               h('span', { className: 'vb-muted vb-ellipsis' }, setup.venv?.path || ''),
             ),
             backendLine ? h('div', { className: 'vb-muted' }, backendLine) : null,
+            pythonWarning,
             backends?.openssh?.available === false
               ? h('div', { className: 'vb-error' }, label('backends.confirmMissing'))
               : null,
@@ -2491,10 +2498,11 @@ window.__ModuleLoader__.load({
           { className: 'vb-warn' },
           h('div', null, label('setup.notInstalled')),
           backendLine ? h('div', { className: 'vb-muted' }, backendLine) : null,
+          pythonWarning,
           h(
             'div',
             { className: 'vb-row vb-wrap' },
-            h(Button, { tone: 'primary', disabled: Boolean(busy), onClick: () => install(false) }, busy ? label('setup.installing') : label('install')),
+            h(Button, { tone: 'primary', disabled: Boolean(busy) || pythonUnsupported, onClick: () => install(false) }, busy ? label('setup.installing') : label('install')),
             h(Button, { disabled: Boolean(busy), onClick: () => invoke('setup.refresh', {}) }, label('refresh')),
             setup.error ? h('span', { className: 'vb-error' }, setup.error) : null,
           ),
@@ -4682,7 +4690,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'vb-actions' },
                 !setup.installed
-                  ? h(Button, { tone: 'primary', disabled: Boolean(busy), onClick: () => runInstall(false, false) }, setup.installing ? label('setup.installing') : label('install'))
+                  ? h(Button, { tone: 'primary', disabled: Boolean(busy) || setup.python?.ok === false, onClick: () => runInstall(false, false) }, setup.installing ? label('setup.installing') : label('install'))
                   : h(Button, { disabled: Boolean(busy), onClick: runDiagnosis }, label('diagnose')),
                 h(
                   'details',
@@ -4691,8 +4699,8 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { className: 'vb-menu-pop' },
-                    h(Button, { disabled: Boolean(busy), onClick: () => runInstall(false, true) }, label('repair')),
-                    h(Button, { disabled: Boolean(busy), onClick: () => runUpdate(false) }, label('update')),
+                    h(Button, { disabled: Boolean(busy) || setup.python?.ok === false, onClick: () => runInstall(false, true) }, label('repair')),
+                    h(Button, { disabled: Boolean(busy) || setup.python?.ok === false, onClick: () => runUpdate(false) }, label('update')),
                   ),
                 ),
               ),
@@ -4706,6 +4714,9 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'vb-strong' }, setup.installed ? label('setup.installed') : label('setup.notInstalled')),
                   h('span', { className: 'vb-muted vb-ellipsis' }, `${setup.venv?.package?.version || '—'} · ${setup.source?.mode || '—'} · Python ${setup.python?.version || '—'}`),
                 ),
+              setup.python?.ok === false
+                ? h('div', { className: 'vb-error' }, label('setup.pythonRequirement'))
+                : null,
               setup.backends?.needsConfirmation
                 ? h('div', { className: 'vb-error' }, label('backends.confirmMissing'))
                 : null,
